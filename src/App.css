@@ -1,0 +1,159 @@
+.app-shell {
+  min-height: 100svh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: #f8f7f2;
+  color: #25251f;
+}
+
+.app-header {
+  height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 20px;
+  border-bottom: 1px solid #e7e4da;
+  background: rgba(255, 255, 255, 0.92);
+  font-weight: 700;
+}
+
+.brand-mark {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #e7a84b;
+  color: #fff;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+
+.app-main {
+  width: min(680px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 28px 0 96px;
+}
+
+.app-main h1 {
+  margin: 0 0 24px;
+  font-size: clamp(30px, 8vw, 44px);
+  line-height: 1;
+}
+
+.empty-state {
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border: 1px solid #e7e4da;
+  border-radius: 24px;
+  background: #fff;
+  padding: 32px 20px;
+}
+
+.empty-state h2 {
+  margin: 16px 0 8px;
+  font-size: 22px;
+}
+
+.empty-state p {
+  margin: 0 0 24px;
+  color: #77776d;
+}
+
+.empty-illustration {
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff1cf;
+  color: #d3922f;
+  font-size: 38px;
+}
+
+.primary-button {
+  min-height: 48px;
+  border: 0;
+  border-radius: 14px;
+  padding: 0 20px;
+  background: #2f6354;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bottom-nav {
+  position: fixed;
+  z-index: 10;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  min-height: 72px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-top: 1px solid #e1ded3;
+  background: rgba(255, 255, 255, 0.96);
+  padding: 6px max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px, env(safe-area-inset-left));
+}
+
+.nav-item {
+  min-height: 58px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 0;
+  background: transparent;
+  color: #77776d;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.nav-item.active {
+  color: #2f6354;
+  font-weight: 800;
+}
+
+.nav-icon {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.search-panel,
+.settings-list {
+  display: grid;
+  gap: 12px;
+  border: 1px solid #e7e4da;
+  border-radius: 20px;
+  background: #fff;
+  padding: 20px;
+}
+
+.search-panel input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 48px;
+  border: 1px solid #d9d6cb;
+  border-radius: 12px;
+  padding: 0 14px;
+  font: inherit;
+}
+
+.muted {
+  color: #77776d;
+}
+
+.settings-list button {
+  min-height: 52px;
+  border: 1px solid #e1ded3;
+  border-radius: 12px;
+  background: #faf9f5;
+  color: #25251f;
+  font: inherit;
+  cursor: pointer;
+}

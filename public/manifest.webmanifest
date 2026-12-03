@@ -1,0 +1,18 @@
+{
+  "name": "Little things",
+  "short_name": "Little things",
+  "description": "Un journal quotidien de petits bonheurs.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8f7f2",
+  "theme_color": "#2f6354",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

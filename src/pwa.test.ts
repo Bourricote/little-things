@@ -1,0 +1,30 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+describe('PWA assets', () => {
+  it('fournit un manifeste installable', async () => {
+    const manifest = JSON.parse(
+      await readFile(join(process.cwd(), 'public', 'manifest.webmanifest'), 'utf8')
+    )
+
+    expect(manifest.name).toBe('Little things')
+    expect(manifest.start_url).toBe('/')
+    expect(manifest.display).toBe('standalone')
+    expect(manifest.icons).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ src: '/icon.svg', sizes: 'any' }),
+      ])
+    )
+  })
+
+  it('met le shell nécessaire hors ligne en cache', async () => {
+    const serviceWorker = await readFile(
+      join(process.cwd(), 'public', 'sw.js'),
+      'utf8'
+    )
+
+    expect(serviceWorker).toContain("['/', '/manifest.webmanifest', '/icon.svg']")
+    expect(serviceWorker).toContain("cache.put(event.request, copy)")
+  })
+})
