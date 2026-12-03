@@ -13,6 +13,8 @@ describe('PWA assets', () => {
     expect(manifest.display).toBe('standalone')
     expect(manifest.icons).toEqual(
       expect.arrayContaining([
+        expect.objectContaining({ src: '/icon-192.png', sizes: '192x192' }),
+        expect.objectContaining({ src: '/icon-512.png', sizes: '512x512' }),
         expect.objectContaining({ src: '/icon.svg', sizes: 'any' }),
       ])
     )
@@ -25,6 +27,8 @@ describe('PWA assets', () => {
     )
 
     expect(serviceWorker).toContain("['/', '/manifest.webmanifest', '/icon.svg']")
+    expect(serviceWorker).toContain("indexHtml.matchAll")
+    expect(serviceWorker).toContain("cache.addAll(assetUrls)")
     expect(serviceWorker).toContain("cache.put(event.request, copy)")
   })
 })

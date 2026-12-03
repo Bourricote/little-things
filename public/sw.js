@@ -3,7 +3,16 @@ const SHELL_URLS = ['/', '/manifest.webmanifest', '/icon.svg']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_URLS))
+    caches.open(CACHE_NAME).then(async (cache) => {
+      await cache.addAll(SHELL_URLS)
+      const indexResponse = await fetch('/')
+      const indexHtml = await indexResponse.text()
+      const assetUrls = Array.from(
+        indexHtml.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g),
+        (match) => match[1]
+      )
+      await cache.addAll(assetUrls)
+    })
   )
   self.skipWaiting()
 })
