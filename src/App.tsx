@@ -683,7 +683,7 @@ function App({ repository = defaultRepository }: AppProps) {
           photoMetadata.mimeType !== record.photo.mimeType ||
           photoMetadata.byteSize !== record.photo.byteSize
         ) {
-          throw new Error('Les références entre souvenirs et photos sont incohérentes.')
+          throw new Error('Les références entre petits bonheurs et photos sont incohérentes.')
         }
       }
       for (const photoId of photoIds.keys()) {
@@ -836,7 +836,7 @@ function App({ repository = defaultRepository }: AppProps) {
       setJournalEntries(restorePayload.records)
       setError(null)
       window.alert(
-        `Restauration terminée : ${restorePayload.records.length} souvenir(s), ${restorePayload.photos.length} photo(s), ${completedSummary?.placeholderCount ?? 0} photo(s) en placeholder.`
+        `Restauration terminée : ${restorePayload.records.length} petit(s) bonheur(s), ${restorePayload.photos.length} photo(s), ${completedSummary?.placeholderCount ?? 0} photo(s) en placeholder.`
       )
     } catch (restoreError) {
       setError(
@@ -1257,7 +1257,7 @@ function App({ repository = defaultRepository }: AppProps) {
             {restoreSummary && (
               <div className="restore-summary" role="status">
                 <p>
-                  Archive prévalidée : {restoreSummary.count} souvenir(s),{' '}
+                  Archive prévalidée : {restoreSummary.count} petit(s) bonheur(s),{' '}
                   {restoreSummary.photoCount} photo(s) restaurée(s),{' '}
                   {restoreSummary.placeholderCount} photo(s) en placeholder.
                 </p>
