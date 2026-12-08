@@ -6,6 +6,6 @@
 
 **Status:** ready-for-agent
 
-- [ ] Les résultats sont filtrés progressivement à partir du titre et du texte.
-- [ ] Les résultats sont triés par date locale décroissante et ouvrent le détail du petit bonheur.
-- [ ] Une recherche sans résultat affiche un état utile plutôt qu'une page vide.
+- [x] Les résultats sont filtrés progressivement à partir du titre et du texte.
+- [x] Les résultats sont triés par date locale décroissante et ouvrent le détail du petit bonheur.
+- [x] Une recherche sans résultat affiche un état utile plutôt qu'une page vide.

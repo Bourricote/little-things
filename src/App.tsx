@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import JSZip from 'jszip'
 import './App.css'
 import {
   createLittleHappinessRepository,
@@ -84,12 +85,15 @@ const defaultRepository = createLittleHappinessRepository()
 
 function App({ repository = defaultRepository }: AppProps) {
   const [activeView, setActiveView] = useState<View>('Aujourd’hui')
-  const [localDate] = useState(() => getLocalDate(new Date()))
+  const [localDate, setLocalDate] = useState(() => getLocalDate(new Date()))
   const [todayEntries, setTodayEntries] = useState<LittleHappiness[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [journalEntries, setJournalEntries] = useState<LittleHappiness[]>([])
   const [isJournalLoading, setIsJournalLoading] = useState(false)
   const [journalDate, setJournalDate] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchEntries, setSearchEntries] = useState<LittleHappiness[]>([])
+  const [isSearchLoading, setIsSearchLoading] = useState(false)
   const [selectedEntry, setSelectedEntry] = useState<LittleHappiness | null>(null)
   const [isEditing, setIsEditing] = useState(false)
   const [editTitle, setEditTitle] = useState('')
@@ -102,11 +106,36 @@ function App({ repository = defaultRepository }: AppProps) {
   const [photoFile, setPhotoFile] = useState<File | null>(null)
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null)
   const [removeCurrentPhoto, setRemoveCurrentPhoto] = useState(false)
+  const [reminderTime, setReminderTime] = useState(
+    () => localStorage.getItem('little-things-reminder-time') ?? '20:30'
+  )
+  const [reminderEntries, setReminderEntries] = useState<LittleHappiness[]>([])
+  const [isReminderOpen, setIsReminderOpen] = useState(false)
+  const [isBackingUp, setIsBackingUp] = useState(false)
+  const [restoreSummary, setRestoreSummary] = useState<{
+    count: number
+    photoCount: number
+  } | null>(null)
+  const [restorePayload, setRestorePayload] = useState<{
+    records: LittleHappiness[]
+    photos: Array<{ stableId: string; blob: Blob }>
+  } | null>(null)
   const selectedEntryId = useRef<string | null>(null)
 
   useEffect(() => {
     if ('serviceWorker' in navigator) {
       void navigator.serviceWorker.register('/sw.js')
+    }
+  }, [])
+
+  useEffect(() => {
+    const refreshLocalDate = () => setLocalDate(getLocalDate(new Date()))
+    refreshLocalDate()
+    const interval = window.setInterval(refreshLocalDate, 30_000)
+    document.addEventListener('visibilitychange', refreshLocalDate)
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', refreshLocalDate)
     }
   }, [])
 
@@ -133,6 +162,55 @@ function App({ repository = defaultRepository }: AppProps) {
   }, [localDate, repository])
 
   useEffect(() => {
+    const prepareReminder = async () => {
+      const now = new Date()
+      const [hour, minute] = reminderTime.split(':').map(Number)
+      const due =
+        now.getHours() > hour ||
+        (now.getHours() === hour && now.getMinutes() >= minute)
+      const lastShown = localStorage.getItem('little-things-last-reminder-date')
+      if (!due || lastShown === localDate) return
+
+      let entries = await repository.listByLocalDate(localDate)
+      if (entries.length === 0) {
+        const all = await repository.listAll()
+        const [year, month, day] = localDate.split('-').map(Number)
+        const start = new Date(year, month - 1, day - 7)
+        const end = new Date(year, month - 1, day)
+        const candidates = all.filter((entry) => {
+          const date = new Date(`${entry.localDate}T12:00:00`)
+          return date >= start && date < end
+        })
+        const history = JSON.parse(
+          localStorage.getItem('little-things-reminder-history') ?? '[]'
+        ) as string[][]
+        const avoided = new Set(history.flat())
+        const preferred = candidates.filter(
+          (entry) => !avoided.has(entry.stableId)
+        )
+        const pool = preferred.length >= 3 ? preferred : candidates
+        const shuffled = [...pool].sort(() => Math.random() - 0.5)
+        entries = shuffled.slice(0, 3)
+        if (entries.length > 0) {
+          const historyEntry = entries.map((entry) => entry.stableId)
+          localStorage.setItem(
+            'little-things-reminder-history',
+            JSON.stringify([historyEntry, ...(history ?? [])].slice(0, 2))
+          )
+        }
+      }
+      if (entries.length === 0) return
+      localStorage.setItem('little-things-last-reminder-date', localDate)
+      setReminderEntries(entries)
+      setIsReminderOpen(true)
+    }
+
+    void prepareReminder()
+    const interval = window.setInterval(() => void prepareReminder(), 30_000)
+    return () => window.clearInterval(interval)
+  }, [localDate, reminderTime, repository])
+
+  useEffect(() => {
     if (activeView !== 'Journal') return
 
     let isCurrent = true
@@ -151,6 +229,29 @@ function App({ repository = defaultRepository }: AppProps) {
       }
     )
 
+    return () => {
+      isCurrent = false
+    }
+  }, [activeView, repository])
+
+  useEffect(() => {
+    if (activeView !== 'Recherche') return
+
+    let isCurrent = true
+    void repository.listAll().then(
+      (entries) => {
+        if (isCurrent) {
+          setSearchEntries(entries)
+          setIsSearchLoading(false)
+        }
+      },
+      () => {
+        if (isCurrent) {
+          setError('Impossible de charger les résultats de recherche.')
+          setIsSearchLoading(false)
+        }
+      }
+    )
     return () => {
       isCurrent = false
     }
@@ -316,7 +417,11 @@ function App({ repository = defaultRepository }: AppProps) {
   }
 
   async function removeEntry(entry: LittleHappiness) {
-    if (!window.confirm('Supprimer définitivement ce petit bonheur ?')) return
+    if (
+      !window.confirm(
+        'Supprimer définitivement ce petit bonheur et sa photo, s’il y en a une ?'
+      )
+    ) return
 
     setError(null)
     setIsSaving(true)
@@ -338,6 +443,205 @@ function App({ repository = defaultRepository }: AppProps) {
     }
   }
 
+  async function exportArchive() {
+    setError(null)
+    setIsBackingUp(true)
+    try {
+      const records = await repository.listAll()
+      const zip = new JSZip()
+      const photosFolder = zip.folder('photos')
+      if (!photosFolder) throw new Error('Impossible de créer le dossier photos.')
+
+      const photoManifest: Array<{
+        photoId: string
+        mimeType: string
+        byteSize: number
+        width?: number
+        height?: number
+      }> = []
+      let unreadableCount = 0
+
+      for (const record of records) {
+        if (!record.photo) continue
+        const photo = await repository.getPhoto(record.stableId)
+        if (!photo) {
+          unreadableCount += 1
+          continue
+        }
+        const extension =
+          record.photo.mimeType === 'image/jpeg'
+            ? 'jpg'
+            : record.photo.mimeType === 'image/png'
+              ? 'png'
+              : 'webp'
+        photosFolder.file(
+          `${record.photo.photoId}.${extension}`,
+          photo
+        )
+        photoManifest.push({
+          photoId: record.photo.photoId,
+          mimeType: record.photo.mimeType,
+          byteSize: record.photo.byteSize,
+          ...(record.photo.width ? { width: record.photo.width } : {}),
+          ...(record.photo.height ? { height: record.photo.height } : {}),
+        })
+      }
+
+      if (unreadableCount > 0) {
+        const confirmed = window.confirm(
+          `${unreadableCount} photo(s) sont illisibles. Continuer l’export sans ces photos ?`
+        )
+        if (!confirmed) return
+      }
+
+      const manifest = {
+        formatVersion: 1,
+        appId: 'little-things',
+        exportedAtUtc: new Date().toISOString(),
+        dataSchemaVersion: 2,
+        littleHappinessCount: records.length,
+        photoCount: photoManifest.length,
+        photos: photoManifest,
+      }
+      zip.file('data/little-things.json', JSON.stringify(records, null, 2))
+      zip.file('manifest.json', JSON.stringify(manifest, null, 2))
+      const archive = await zip.generateAsync({ type: 'blob' })
+      const url = URL.createObjectURL(archive)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `little-things-${getLocalDate(new Date())}.zip`
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch {
+      setError('Impossible d’exporter les données.')
+    } finally {
+      setIsBackingUp(false)
+    }
+  }
+
+  async function prepareRestore(file: File) {
+    setError(null)
+    setRestoreSummary(null)
+    try {
+      if (file.size > 1024 * 1024 * 1024) {
+        throw new Error('Cette archive dépasse 1 Go.')
+      }
+      const zip = await JSZip.loadAsync(file)
+      const allowed = new Set(['manifest.json', 'data/little-things.json'])
+      for (const entry of Object.values(zip.files)) {
+        if (
+          entry.dir ||
+          entry.name.startsWith('photos/')
+        ) {
+          if (!entry.name.startsWith('photos/') && entry.name !== '') continue
+          continue
+        }
+        if (!allowed.has(entry.name)) {
+          throw new Error('L’archive contient un fichier inattendu.')
+        }
+      }
+      const manifestFile = zip.file('manifest.json')
+      const dataFile = zip.file('data/little-things.json')
+      if (!manifestFile || !dataFile) throw new Error('Archive incomplète.')
+      const manifest = JSON.parse(await manifestFile.async('text')) as {
+        formatVersion: number
+        appId: string
+        dataSchemaVersion: number
+        littleHappinessCount: number
+        photoCount: number
+      }
+      if (
+        manifest.formatVersion !== 1 ||
+        manifest.appId !== 'little-things' ||
+        manifest.dataSchemaVersion !== 2
+      ) {
+        throw new Error('Format ou version d’archive incompatible.')
+      }
+      const records = JSON.parse(await dataFile.async('text')) as LittleHappiness[]
+      if (!Array.isArray(records) || records.length !== manifest.littleHappinessCount) {
+        throw new Error('Le manifeste et les données sont incohérents.')
+      }
+      const ids = new Set<string>()
+      for (const record of records) {
+        if (ids.has(record.stableId)) throw new Error('Identifiants dupliqués.')
+        ids.add(record.stableId)
+        if (
+          typeof record.text !== 'string' ||
+          record.text.trim().length === 0 ||
+          typeof record.localDate !== 'string' ||
+          typeof record.createdAtUtc !== 'string'
+        ) {
+          throw new Error('Une donnée de l’archive est invalide.')
+        }
+      }
+      const photos: Array<{ stableId: string; blob: Blob }> = []
+      for (const record of records) {
+        if (!record.photo) continue
+        const extension =
+          record.photo.mimeType === 'image/jpeg'
+            ? 'jpg'
+            : record.photo.mimeType === 'image/png'
+              ? 'png'
+              : 'webp'
+        const photoFile = zip.file(
+          `photos/${record.photo.photoId}.${extension}`
+        )
+        if (!photoFile) continue
+        const blob = await photoFile.async('blob')
+        photos.push({ stableId: record.stableId, blob })
+      }
+      setRestorePayload({ records, photos })
+      setRestoreSummary({
+        count: records.length,
+        photoCount: manifest.photoCount,
+      })
+    } catch (restoreError) {
+      setRestoreSummary(null)
+      setError(
+        restoreError instanceof Error
+          ? restoreError.message
+          : 'Impossible de lire cette archive.'
+      )
+    }
+  }
+
+  async function confirmRestore() {
+    if (!restorePayload) return
+    if (
+      !window.confirm(
+        'Remplacer toutes les données locales par cette archive ? Cette action est définitive.'
+      )
+    ) return
+    setIsSaving(true)
+    setError(null)
+    try {
+      await repository.replaceAll(
+        restorePayload.records,
+        restorePayload.photos
+      )
+      setRestorePayload(null)
+      setRestoreSummary(null)
+      setTodayEntries(
+        restorePayload.records.filter(
+          (record) => record.localDate === localDate
+        )
+      )
+      setJournalEntries(restorePayload.records)
+      setError(null)
+      window.alert(
+        `Restauration terminée : ${restorePayload.records.length} souvenir(s), ${restorePayload.photos.length} photo(s).`
+      )
+    } catch (restoreError) {
+      setError(
+        restoreError instanceof Error
+          ? restoreError.message
+          : 'La restauration a échoué et les données précédentes ont été conservées.'
+      )
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   const filteredJournalEntries = journalDate
     ? journalEntries.filter((entry) => entry.localDate === journalDate)
     : journalEntries
@@ -354,6 +658,15 @@ function App({ repository = defaultRepository }: AppProps) {
     return groups
   }, [])
 
+  const normalizedSearch = searchQuery.trim().toLocaleLowerCase()
+  const searchResults = normalizedSearch
+    ? searchEntries.filter((entry) =>
+        `${entry.title ?? ''}\n${entry.text}`
+          .toLocaleLowerCase()
+          .includes(normalizedSearch)
+      )
+    : []
+
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -366,6 +679,35 @@ function App({ repository = defaultRepository }: AppProps) {
         {activeView === 'Aujourd’hui' && (
           <>
             {isLoading && <p className="muted" role="status">Chargement des petits bonheurs…</p>}
+            {isReminderOpen && reminderEntries.length > 0 && (
+              <section className="reminder-card" aria-label="Rappel du soir">
+                <h2>Ton rappel du soir</h2>
+                <ul>
+                  {reminderEntries.map((entry) => (
+                    <li key={entry.stableId}>
+                      {entry.title && <strong>{entry.title} — </strong>}
+                      {entry.text}
+                    </li>
+                  ))}
+                </ul>
+                <div className="form-actions">
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => setIsReminderOpen(false)}
+                  >
+                    Fermer
+                  </button>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={() => setIsAddFormOpen(true)}
+                  >
+                    Ajouter un petit bonheur
+                  </button>
+                </div>
+              </section>
+            )}
             {!isLoading && todayEntries.length === 0 && !isAddFormOpen && (
               <section className="empty-state" aria-label="Petit bonheur du jour">
                 <div className="empty-illustration" aria-hidden="true">☀</div>
@@ -508,8 +850,17 @@ function App({ repository = defaultRepository }: AppProps) {
                             className="journal-entry"
                             onClick={() => openJournalEntry(entry)}
                           >
-                            {entry.title && <strong>{entry.title}</strong>}
-                            <span>{entry.text}</span>
+                            <span className="journal-entry-content">
+                              <span>
+                                {entry.title && <strong>{entry.title}</strong>}
+                                <span>{entry.text}</span>
+                              </span>
+                              <EntryPhoto
+                                repository={repository}
+                                stableId={entry.stableId}
+                                className="journal-entry-photo"
+                              />
+                            </span>
                           </button>
                         </li>
                       ))}
@@ -611,14 +962,108 @@ function App({ repository = defaultRepository }: AppProps) {
         {activeView === 'Recherche' && (
           <section className="search-panel">
             <label htmlFor="search">Rechercher</label>
-            <input id="search" type="search" placeholder="Titre ou texte" />
-            <p className="muted">Saisis quelques mots pour retrouver un souvenir.</p>
+            <input
+              id="search"
+              type="search"
+              placeholder="Titre ou texte"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+            />
+            {!normalizedSearch && (
+              <p className="muted">Saisis quelques mots pour retrouver un souvenir.</p>
+            )}
+            {normalizedSearch && isSearchLoading && (
+              <p className="muted" role="status">Chargement des résultats…</p>
+            )}
+            {normalizedSearch && !isSearchLoading && searchResults.length === 0 && (
+              <div className="empty-state">
+                <h2>Aucun résultat</h2>
+                <p>Essaie un autre mot ou ouvre le Journal pour parcourir tes petits bonheurs.</p>
+              </div>
+            )}
+            {normalizedSearch && !isSearchLoading && searchResults.length > 0 && (
+              <ul className="search-results">
+                {searchResults.map((entry) => (
+                  <li key={entry.stableId}>
+                    <button
+                      type="button"
+                      className="search-result"
+                      onClick={() => {
+                        setActiveView('Journal')
+                        openJournalEntry(entry)
+                        setJournalDate('')
+                      }}
+                    >
+                      {entry.title && <strong>{entry.title}</strong>}
+                      <span>{entry.text}</span>
+                      <time dateTime={entry.localDate}>{entry.localDate}</time>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         )}
         {activeView === 'Réglages' && (
           <section className="settings-list" aria-label="Sauvegarde">
-            <button type="button">Exporter</button>
-            <button type="button">Restaurer</button>
+            <h2>Rappel du soir</h2>
+            <label htmlFor="reminder-time">Heure locale</label>
+            <input
+              id="reminder-time"
+              type="time"
+              value={reminderTime}
+              onChange={(event) => {
+                setReminderTime(event.target.value)
+                localStorage.setItem(
+                  'little-things-reminder-time',
+                  event.target.value
+                )
+              }}
+            />
+            <button
+              type="button"
+              onClick={async () => {
+                if ('Notification' in window) {
+                  await Notification.requestPermission()
+                }
+              }}
+            >
+              Autoriser les notifications
+            </button>
+            <h2>Sauvegarde</h2>
+            <button type="button" onClick={() => void exportArchive()} disabled={isBackingUp}>
+              {isBackingUp ? 'Export en cours…' : 'Exporter'}
+            </button>
+            <label htmlFor="restore-file">Restaurer une archive ZIP</label>
+            <input
+              id="restore-file"
+              type="file"
+              accept=".zip,application/zip"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (file) void prepareRestore(file)
+              }}
+            />
+            {restoreSummary && (
+              <div className="restore-summary" role="status">
+                <p>
+                  Archive prévalidée : {restoreSummary.count} souvenir(s),
+                  {' '}{restoreSummary.photoCount} photo(s) déclarée(s).
+                </p>
+                <p>
+                  Confirmez le remplacement complet des données locales.
+                </p>
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={() => void confirmRestore()}
+                  disabled={isSaving}
+                >
+                  Remplacer les données locales
+                </button>
+              </div>
+            )}
+            {error && <p className="form-error" role="alert">{error}</p>}
           </section>
         )}
       </main>
@@ -630,7 +1075,10 @@ function App({ repository = defaultRepository }: AppProps) {
             key={label}
             className={activeView === label ? 'nav-item active' : 'nav-item'}
             aria-current={activeView === label ? 'page' : undefined}
-            onClick={() => setActiveView(label)}
+            onClick={() => {
+              if (label === 'Recherche') setIsSearchLoading(true)
+              setActiveView(label)
+            }}
           >
             <span className="nav-icon" aria-hidden="true">{icon}</span>
             <span>{label}</span>

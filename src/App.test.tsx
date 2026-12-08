@@ -145,6 +145,114 @@ describe('Little things PWA shell', () => {
     expect(await screen.findByText('Un souvenir visible dans le Journal')).toBeInTheDocument()
   })
 
+  it('filtre les petits bonheurs pendant la saisie de la recherche', async () => {
+    await repository.create({
+      text: 'Une balade au bord du lac',
+      title: 'Balade',
+    })
+    await repository.create({
+      text: 'Un thé bien chaud',
+      title: 'Pause',
+    })
+    render(<App repository={repository} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Recherche' }))
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Rechercher' }), {
+      target: { value: 'lac' },
+    })
+
+    expect(await screen.findByText('Une balade au bord du lac')).toBeInTheDocument()
+    expect(screen.queryByText('Un thé bien chaud')).not.toBeInTheDocument()
+  })
+
+  it('recherche aussi dans le titre', async () => {
+    await repository.create({
+      text: 'Une phrase ordinaire',
+      title: 'Coucher de soleil',
+    })
+    render(<App repository={repository} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Recherche' }))
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Rechercher' }), {
+      target: { value: 'soleil' },
+    })
+
+    expect(await screen.findByText('Coucher de soleil')).toBeInTheDocument()
+  })
+
+  it('affiche un état utile quand la recherche ne trouve aucun résultat', async () => {
+    await repository.create({
+      text: 'Un goûter partagé',
+      title: 'Goûter',
+    })
+    render(<App repository={repository} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Recherche' }))
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Rechercher' }), {
+      target: { value: 'introuvable' },
+    })
+
+    expect(await screen.findByRole('heading', { name: 'Aucun résultat' })).toBeInTheDocument()
+    expect(screen.getByText(/Essaie un autre mot/)).toBeInTheDocument()
+  })
+
+  it('n’affiche pas un état vide pendant le chargement des résultats', async () => {
+    vi.spyOn(repository, 'listAll').mockImplementation(
+      () => new Promise(() => undefined)
+    )
+    render(<App repository={repository} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Recherche' }))
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Rechercher' }), {
+      target: { value: 'goûter' },
+    })
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Chargement des résultats'
+    )
+    expect(screen.queryByRole('heading', { name: 'Aucun résultat' })).not.toBeInTheDocument()
+  })
+
+  it('trie les résultats par date locale décroissante puis ouvre leur détail', async () => {
+    const recent = await repository.create({
+      text: 'Souvenir récent',
+      title: 'Le jour récent',
+    })
+    const older = await repository.create({
+      text: 'Souvenir ancien',
+      title: 'Le jour ancien',
+    })
+    await repository.replaceAll(
+      [
+        { ...older, localDate: '2026-12-07' },
+        { ...recent, localDate: '2026-12-08' },
+      ],
+      []
+    )
+    render(<App repository={repository} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Recherche' }))
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Rechercher' }), {
+      target: { value: 'Souvenir' },
+    })
+
+    const recentButton = await screen.findByRole('button', {
+      name: /Le jour récent/,
+    })
+    const olderButton = screen.getByRole('button', { name: /Le jour ancien/ })
+    expect(
+      recentButton.compareDocumentPosition(olderButton) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).not.toBe(0)
+
+    fireEvent.click(recentButton)
+
+    expect(await screen.findByRole('heading', { name: 'Le jour récent' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('region', { name: 'Détail du petit bonheur' })
+    ).toHaveTextContent('Souvenir récent')
+  })
+
   it('consulte, modifie puis supprime un petit bonheur depuis le Journal', async () => {
     await repository.create({
       text: 'Texte à modifier',
