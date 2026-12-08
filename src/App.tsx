@@ -94,6 +94,7 @@ function App({ repository = defaultRepository }: AppProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const [searchEntries, setSearchEntries] = useState<LittleHappiness[]>([])
   const [isSearchLoading, setIsSearchLoading] = useState(false)
+  const [searchError, setSearchError] = useState<string | null>(null)
   const [selectedEntry, setSelectedEntry] = useState<LittleHappiness | null>(null)
   const [isEditing, setIsEditing] = useState(false)
   const [editTitle, setEditTitle] = useState('')
@@ -243,12 +244,13 @@ function App({ repository = defaultRepository }: AppProps) {
         if (isCurrent) {
           setSearchEntries(entries)
           setIsSearchLoading(false)
+          setSearchError(null)
         }
       },
       () => {
         if (isCurrent) {
-          setError('Impossible de charger les résultats de recherche.')
           setIsSearchLoading(false)
+          setSearchError('Impossible de charger les résultats de recherche.')
         }
       }
     )
@@ -975,13 +977,16 @@ function App({ repository = defaultRepository }: AppProps) {
             {normalizedSearch && isSearchLoading && (
               <p className="muted" role="status">Chargement des résultats…</p>
             )}
-            {normalizedSearch && !isSearchLoading && searchResults.length === 0 && (
+            {normalizedSearch && searchError && (
+              <p className="form-error" role="alert">{searchError}</p>
+            )}
+            {normalizedSearch && !isSearchLoading && !searchError && searchResults.length === 0 && (
               <div className="empty-state">
                 <h2>Aucun résultat</h2>
                 <p>Essaie un autre mot ou ouvre le Journal pour parcourir tes petits bonheurs.</p>
               </div>
             )}
-            {normalizedSearch && !isSearchLoading && searchResults.length > 0 && (
+            {normalizedSearch && !isSearchLoading && !searchError && searchResults.length > 0 && (
               <ul className="search-results">
                 {searchResults.map((entry) => (
                   <li key={entry.stableId}>
@@ -1076,7 +1081,10 @@ function App({ repository = defaultRepository }: AppProps) {
             className={activeView === label ? 'nav-item active' : 'nav-item'}
             aria-current={activeView === label ? 'page' : undefined}
             onClick={() => {
-              if (label === 'Recherche') setIsSearchLoading(true)
+              if (label === 'Recherche') {
+                setIsSearchLoading(true)
+                setSearchError(null)
+              }
               setActiveView(label)
             }}
           >

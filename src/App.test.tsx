@@ -213,6 +213,22 @@ describe('Little things PWA shell', () => {
     expect(screen.queryByRole('heading', { name: 'Aucun résultat' })).not.toBeInTheDocument()
   })
 
+  it('affiche une erreur si le chargement de la recherche échoue', async () => {
+    vi.spyOn(repository, 'listAll').mockRejectedValue(
+      new Error('stockage indisponible')
+    )
+    render(<App repository={repository} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Recherche' }))
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Rechercher' }), {
+      target: { value: 'goûter' },
+    })
+
+    expect(
+      await screen.findByRole('alert')
+    ).toHaveTextContent('Impossible de charger les résultats de recherche.')
+  })
+
   it('trie les résultats par date locale décroissante puis ouvre leur détail', async () => {
     const recent = await repository.create({
       text: 'Souvenir récent',
