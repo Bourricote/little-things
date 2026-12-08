@@ -122,6 +122,7 @@ function App({ repository = defaultRepository }: AppProps) {
     photos: Array<{ stableId: string; blob: Blob }>
   } | null>(null)
   const selectedEntryId = useRef<string | null>(null)
+  const reminderDateReserved = useRef<string | null>(null)
 
   useEffect(() => {
     if ('serviceWorker' in navigator) {
@@ -170,54 +171,76 @@ function App({ repository = defaultRepository }: AppProps) {
         now.getHours() > hour ||
         (now.getHours() === hour && now.getMinutes() >= minute)
       const lastShown = localStorage.getItem('little-things-last-reminder-date')
-      if (!due || lastShown === localDate) return
+      if (
+        !due ||
+        lastShown === localDate ||
+        reminderDateReserved.current === localDate
+      ) return
 
-      let entries = await repository.listByLocalDate(localDate)
-      if (entries.length === 0) {
-        const all = await repository.listAll()
-        const [year, month, day] = localDate.split('-').map(Number)
-        const start = new Date(year, month - 1, day - 7)
-        const end = new Date(year, month - 1, day)
-        const candidates = all.filter((entry) => {
-          const date = new Date(`${entry.localDate}T12:00:00`)
-          return date >= start && date < end
-        })
-        let history: string[][] = []
-        try {
-          const parsedHistory = JSON.parse(
-            localStorage.getItem('little-things-reminder-history') ?? '[]'
-          )
-          if (
-            Array.isArray(parsedHistory) &&
-            parsedHistory.every((entry) =>
-              Array.isArray(entry) &&
-              entry.every((stableId) => typeof stableId === 'string')
+      reminderDateReserved.current = localDate
+      try {
+        let entries = await repository.listByLocalDate(localDate)
+        if (entries.length === 0) {
+          const all = await repository.listAll()
+          const [year, month, day] = localDate.split('-').map(Number)
+          const start = new Date(year, month - 1, day - 7)
+          const end = new Date(year, month - 1, day)
+          const candidates = all.filter((entry) => {
+            const date = new Date(`${entry.localDate}T12:00:00`)
+            return date >= start && date < end
+          })
+          let history: string[][] = []
+          try {
+            const parsedHistory = JSON.parse(
+              localStorage.getItem('little-things-reminder-history') ?? '[]'
             )
-          ) {
-            history = parsedHistory
+            if (
+              Array.isArray(parsedHistory) &&
+              parsedHistory.every((entry) =>
+                Array.isArray(entry) &&
+                entry.every((stableId) => typeof stableId === 'string')
+              )
+            ) {
+              history = parsedHistory
+            }
+          } catch {
+            history = []
           }
-        } catch {
-          history = []
-        }
-        const avoided = new Set(history.flat())
-        const preferred = candidates.filter(
-          (entry) => !avoided.has(entry.stableId)
-        )
-        const pool = preferred.length > 0 ? preferred : candidates
-        const shuffled = [...pool].sort(() => Math.random() - 0.5)
-        entries = shuffled.slice(0, 3)
-        if (entries.length > 0) {
-          const historyEntry = entries.map((entry) => entry.stableId)
-          localStorage.setItem(
-            'little-things-reminder-history',
-            JSON.stringify([historyEntry, ...(history ?? [])].slice(0, 2))
+          const avoided = new Set(history.flat())
+          const preferred = candidates.filter(
+            (entry) => !avoided.has(entry.stableId)
           )
+          const pool = preferred.length >= 3 ? preferred : candidates
+          const shuffled = [...pool].sort(() => Math.random() - 0.5)
+          entries = shuffled.slice(0, 3)
+          if (entries.length > 0) {
+            const historyEntry = entries.map((entry) => entry.stableId)
+            localStorage.setItem(
+              'little-things-reminder-history',
+              JSON.stringify([historyEntry, ...(history ?? [])].slice(0, 2))
+            )
+          }
+        }
+        if (entries.length === 0) {
+          if (reminderDateReserved.current === localDate) {
+            reminderDateReserved.current = null
+          }
+          return
+        }
+        if (getLocalDate(new Date()) !== localDate) {
+          if (reminderDateReserved.current === localDate) {
+            reminderDateReserved.current = null
+          }
+          return
+        }
+        localStorage.setItem('little-things-last-reminder-date', localDate)
+        setReminderEntries(entries)
+        setIsReminderOpen(true)
+      } catch {
+        if (reminderDateReserved.current === localDate) {
+          reminderDateReserved.current = null
         }
       }
-      if (entries.length === 0) return
-      localStorage.setItem('little-things-last-reminder-date', localDate)
-      setReminderEntries(entries)
-      setIsReminderOpen(true)
     }
 
     void prepareReminder()

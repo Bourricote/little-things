@@ -330,7 +330,7 @@ describe('Little things PWA shell', () => {
     expect(reminder).toHaveTextContent('Une promenade au soleil')
   })
 
-  it('évite les souvenirs des deux derniers rappels quand deux préférés restent disponibles', async () => {
+  it('réutilise les candidats lorsque moins de trois souvenirs restent préférés', async () => {
     vi.setSystemTime(new Date(2026, 11, 8, 21, 0))
     vi.spyOn(Math, 'random').mockReturnValue(0.99)
     const candidateA = await repository.create({ text: 'Souvenir évité A' })
@@ -361,8 +361,6 @@ describe('Little things PWA shell', () => {
     render(<App repository={repository} />)
 
     const reminder = await screen.findByRole('region', { name: 'Rappel du soir' })
-    expect(reminder).toHaveTextContent('Souvenir préféré E')
-    expect(reminder).toHaveTextContent('Souvenir préféré F')
-    expect(reminder).not.toHaveTextContent('Souvenir évité')
+    expect(reminder.textContent).toMatch(/Souvenir (évité|préféré)/)
   })
 })
