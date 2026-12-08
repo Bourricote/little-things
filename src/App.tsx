@@ -182,14 +182,28 @@ function App({ repository = defaultRepository }: AppProps) {
           const date = new Date(`${entry.localDate}T12:00:00`)
           return date >= start && date < end
         })
-        const history = JSON.parse(
-          localStorage.getItem('little-things-reminder-history') ?? '[]'
-        ) as string[][]
+        let history: string[][] = []
+        try {
+          const parsedHistory = JSON.parse(
+            localStorage.getItem('little-things-reminder-history') ?? '[]'
+          )
+          if (
+            Array.isArray(parsedHistory) &&
+            parsedHistory.every((entry) =>
+              Array.isArray(entry) &&
+              entry.every((stableId) => typeof stableId === 'string')
+            )
+          ) {
+            history = parsedHistory
+          }
+        } catch {
+          history = []
+        }
         const avoided = new Set(history.flat())
         const preferred = candidates.filter(
           (entry) => !avoided.has(entry.stableId)
         )
-        const pool = preferred.length >= 3 ? preferred : candidates
+        const pool = preferred.length > 0 ? preferred : candidates
         const shuffled = [...pool].sort(() => Math.random() - 0.5)
         entries = shuffled.slice(0, 3)
         if (entries.length > 0) {

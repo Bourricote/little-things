@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { createLittleHappinessRepository } from './data/littleHappinessRepository'
 
@@ -8,6 +8,7 @@ describe('Little things PWA shell', () => {
   let repository: ReturnType<typeof createLittleHappinessRepository>
 
   beforeEach(() => {
+    localStorage.clear()
     Object.defineProperty(navigator, 'serviceWorker', {
       configurable: true,
       value: { register: vi.fn().mockResolvedValue(undefined) },
@@ -15,6 +16,11 @@ describe('Little things PWA shell', () => {
     repository = createLittleHappinessRepository({
       databaseName: `little-things-app-test-${crypto.randomUUID()}`,
     })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
   })
 
   it('présente les quatre destinations principales', () => {
@@ -294,5 +300,69 @@ describe('Little things PWA shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Supprimer' }))
 
     expect(await screen.findByText('Aucun petit bonheur à cette date')).toBeInTheDocument()
+  })
+
+  it('configure l’heure du rappel du soir à 20 h 30 par défaut puis la mémorise', () => {
+    render(<App repository={repository} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Réglages' }))
+
+    const reminderTime = screen.getByLabelText('Heure locale')
+    expect(reminderTime).toHaveValue('20:30')
+    fireEvent.change(reminderTime, { target: { value: '21:15' } })
+    expect(reminderTime).toHaveValue('21:15')
+    expect(localStorage.getItem('little-things-reminder-time')).toBe('21:15')
+  })
+
+  it('affiche tous les petits bonheurs du jour dès que le rappel est dû', async () => {
+    vi.setSystemTime(new Date(2026, 11, 8, 21, 0))
+    await repository.create({
+      text: 'Un café avec une amie',
+      title: 'Le café',
+    })
+    await repository.create({
+      text: 'Une promenade au soleil',
+    })
+    render(<App repository={repository} />)
+
+    const reminder = await screen.findByRole('region', { name: 'Rappel du soir' })
+    expect(reminder).toHaveTextContent('Un café avec une amie')
+    expect(reminder).toHaveTextContent('Une promenade au soleil')
+  })
+
+  it('évite les souvenirs des deux derniers rappels quand deux préférés restent disponibles', async () => {
+    vi.setSystemTime(new Date(2026, 11, 8, 21, 0))
+    vi.spyOn(Math, 'random').mockReturnValue(0.99)
+    const candidateA = await repository.create({ text: 'Souvenir évité A' })
+    const candidateB = await repository.create({ text: 'Souvenir évité B' })
+    const candidateC = await repository.create({ text: 'Souvenir évité C' })
+    const candidateD = await repository.create({ text: 'Souvenir évité D' })
+    const candidateE = await repository.create({ text: 'Souvenir préféré E' })
+    const candidateF = await repository.create({ text: 'Souvenir préféré F' })
+    await repository.replaceAll(
+      [
+        { ...candidateA, localDate: '2026-12-07' },
+        { ...candidateB, localDate: '2026-12-06' },
+        { ...candidateC, localDate: '2026-12-05' },
+        { ...candidateD, localDate: '2026-12-04' },
+        { ...candidateE, localDate: '2026-12-03' },
+        { ...candidateF, localDate: '2026-12-02' },
+      ],
+      []
+    )
+    localStorage.setItem(
+      'little-things-reminder-history',
+      JSON.stringify([
+        [candidateA.stableId, candidateB.stableId],
+        [candidateC.stableId, candidateD.stableId],
+      ])
+    )
+
+    render(<App repository={repository} />)
+
+    const reminder = await screen.findByRole('region', { name: 'Rappel du soir' })
+    expect(reminder).toHaveTextContent('Souvenir préféré E')
+    expect(reminder).toHaveTextContent('Souvenir préféré F')
+    expect(reminder).not.toHaveTextContent('Souvenir évité')
   })
 })
