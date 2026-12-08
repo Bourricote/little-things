@@ -500,6 +500,7 @@ function App({ repository = defaultRepository }: AppProps) {
         width?: number
         height?: number
       }> = []
+      const missingPhotoManifest: typeof photoManifest = []
       let unreadableCount = 0
 
       for (const [index, record] of records.entries()) {
@@ -507,6 +508,13 @@ function App({ repository = defaultRepository }: AppProps) {
         const photo = await repository.getPhoto(record.stableId)
         if (!photo) {
           unreadableCount += 1
+          missingPhotoManifest.push({
+            photoId: record.photo.photoId,
+            mimeType: record.photo.mimeType,
+            byteSize: record.photo.byteSize,
+            ...(record.photo.width ? { width: record.photo.width } : {}),
+            ...(record.photo.height ? { height: record.photo.height } : {}),
+          })
           delete exportedRecords[index].photo
           continue
         }
@@ -544,6 +552,7 @@ function App({ repository = defaultRepository }: AppProps) {
         littleHappinessCount: exportedRecords.length,
         photoCount: photoManifest.length,
         photos: photoManifest,
+        missingPhotos: missingPhotoManifest,
       }
       zip.file('data/little-things.json', JSON.stringify(exportedRecords, null, 2))
       zip.file('manifest.json', JSON.stringify(manifest, null, 2))
@@ -584,10 +593,16 @@ function App({ repository = defaultRepository }: AppProps) {
       const manifest = JSON.parse(await manifestFile.async('text')) as {
         formatVersion: number
         appId: string
+        exportedAtUtc: string
         dataSchemaVersion: number
         littleHappinessCount: number
         photoCount: number
         photos: Array<{
+          photoId: string
+          mimeType: string
+          byteSize: number
+        }>
+        missingPhotos?: Array<{
           photoId: string
           mimeType: string
           byteSize: number
@@ -597,7 +612,11 @@ function App({ repository = defaultRepository }: AppProps) {
         manifest.formatVersion !== 1 ||
         manifest.appId !== 'little-things' ||
         manifest.dataSchemaVersion !== 2 ||
-        !Array.isArray(manifest.photos)
+        typeof manifest.exportedAtUtc !== 'string' ||
+        Number.isNaN(Date.parse(manifest.exportedAtUtc)) ||
+        !Array.isArray(manifest.photos) ||
+        (manifest.missingPhotos !== undefined &&
+          !Array.isArray(manifest.missingPhotos))
       ) {
         throw new Error('Format ou version d’archive incompatible.')
       }
@@ -626,7 +645,13 @@ function App({ repository = defaultRepository }: AppProps) {
           typeof record.occurredAtUtc !== 'string' ||
           typeof record.createdAtUtc !== 'string' ||
           typeof record.updatedAtUtc !== 'string' ||
-          record.schemaVersion !== 2
+          record.schemaVersion !== 2 ||
+          (record.title !== undefined &&
+            (typeof record.title !== 'string' || record.title.length > 120)) ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(record.localDate) ||
+          Number.isNaN(Date.parse(record.occurredAtUtc)) ||
+          Number.isNaN(Date.parse(record.createdAtUtc)) ||
+          Number.isNaN(Date.parse(record.updatedAtUtc))
         ) {
           throw new Error('Une donnée de l’archive est invalide.')
         }
@@ -686,8 +711,24 @@ function App({ repository = defaultRepository }: AppProps) {
           throw new Error('L’archive contient un fichier inattendu.')
         }
       }
+      const missingPhotoIds = new Set<string>()
+      for (const missingPhoto of manifest.missingPhotos ?? []) {
+        if (
+          !missingPhoto ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(missingPhoto.photoId) ||
+          !['image/jpeg', 'image/png', 'image/webp'].includes(missingPhoto.mimeType) ||
+          typeof missingPhoto.byteSize !== 'number' ||
+          missingPhoto.byteSize < 0 ||
+          missingPhoto.byteSize > 10 * 1024 * 1024 ||
+          photoIds.has(missingPhoto.photoId) ||
+          missingPhotoIds.has(missingPhoto.photoId)
+        ) {
+          throw new Error('Les photos manquantes de l’archive sont incohérentes.')
+        }
+        missingPhotoIds.add(missingPhoto.photoId)
+      }
       const photos: Array<{ stableId: string; blob: Blob }> = []
-      let placeholderCount = 0
+      let placeholderCount = manifest.missingPhotos?.length ?? 0
       for (const record of records) {
         if (!record.photo) continue
         const extension =
@@ -707,7 +748,8 @@ function App({ repository = defaultRepository }: AppProps) {
         const bytes = await photoFile.async('uint8array')
         if (
           bytes.byteLength === 0 ||
-          bytes.byteLength > 10 * 1024 * 1024
+          bytes.byteLength > 10 * 1024 * 1024 ||
+          bytes.byteLength !== record.photo.byteSize
         ) {
           delete record.photo
           placeholderCount += 1

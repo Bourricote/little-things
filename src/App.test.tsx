@@ -388,7 +388,11 @@ describe('Little things PWA shell', () => {
     const zip = await JSZip.loadAsync(archiveBlob!)
     const manifest = JSON.parse(
       await zip.file('manifest.json')!.async('text')
-    ) as { photoCount: number; littleHappinessCount: number }
+    ) as {
+      photoCount: number
+      littleHappinessCount: number
+      missingPhotos: Array<{ photoId: string }>
+    }
     const records = JSON.parse(
       await zip.file('data/little-things.json')!.async('text')
     ) as Array<{ stableId: string; photo?: unknown }>
@@ -396,6 +400,11 @@ describe('Little things PWA shell', () => {
     expect(manifest).toMatchObject({
       littleHappinessCount: 1,
       photoCount: 0,
+      missingPhotos: [
+        expect.objectContaining({
+          photoId: created.photo?.photoId,
+        }),
+      ],
     })
     expect(records).toEqual([
       expect.objectContaining({ stableId: created.stableId }),
