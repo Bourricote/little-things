@@ -67,6 +67,72 @@ describe('Little things PWA shell', () => {
     expect(screen.queryByRole('textbox', { name: 'Ton petit bonheur' })).not.toBeInTheDocument()
   })
 
+  it('refuse une photo dont le format est interdit', async () => {
+    render(<App repository={repository} />)
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Ajouter un petit bonheur' })
+    )
+    const photoInput = screen.getByLabelText('Photo (facultatif)')
+    fireEvent.change(photoInput, {
+      target: {
+        files: [new File(['texte'], 'note.txt', { type: 'text/plain' })],
+      },
+    })
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Choisis une photo au format JPEG, PNG ou WebP.'
+    )
+  })
+
+  it('prévisualise une photo valide puis permet de la retirer avant l’enregistrement', async () => {
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:photo-preview'),
+    })
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
+    })
+    render(<App repository={repository} />)
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Ajouter un petit bonheur' })
+    )
+    fireEvent.change(screen.getByLabelText('Photo (facultatif)'), {
+      target: {
+        files: [new File(['png'], 'photo.png', { type: 'image/png' })],
+      },
+    })
+
+    expect(screen.getByRole('img', { name: 'Aperçu de la photo' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retirer la photo' }))
+    expect(screen.queryByRole('img', { name: 'Aperçu de la photo' })).not.toBeInTheDocument()
+  })
+
+  it('refuse une photo de plus de 10 Mo', async () => {
+    render(<App repository={repository} />)
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Ajouter un petit bonheur' })
+    )
+    fireEvent.change(screen.getByLabelText('Photo (facultatif)'), {
+      target: {
+        files: [
+          new File(
+            [new Uint8Array(10 * 1024 * 1024 + 1)],
+            'large.jpg',
+            { type: 'image/jpeg' }
+          ),
+        ],
+      },
+    })
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'La photo ne peut pas dépasser 10 Mo.'
+    )
+  })
+
   it('affiche les petits bonheurs du Journal pour la date choisie', async () => {
     await repository.create({
       text: 'Un souvenir visible dans le Journal',

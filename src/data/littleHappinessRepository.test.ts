@@ -36,7 +36,7 @@ describe('repository des petits bonheurs', () => {
       occurredAtUtc: '2026-12-08T12:00:00.000Z',
       createdAtUtc: '2026-12-08T12:00:00.000Z',
       updatedAtUtc: '2026-12-08T12:00:00.000Z',
-      schemaVersion: 1,
+      schemaVersion: 2,
     })
     expect(created.stableId).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -93,6 +93,46 @@ describe('repository des petits bonheurs', () => {
     await repository.remove(created.stableId)
 
     await expect(repository.listByLocalDate('2026-12-08')).resolves.toEqual([])
+  })
+
+  it('stocke une photo séparément et la supprime avec le petit bonheur', async () => {
+    const repository = createLittleHappinessRepository({ databaseName })
+    const photo = new Blob(['photo png'], { type: 'image/png' })
+    const created = await repository.create({
+      text: 'Un moment accompagné',
+      photo,
+    })
+
+    const storedPhoto = await repository.getPhoto(created.stableId)
+    expect(storedPhoto).toBeDefined()
+    expect(storedPhoto?.type).toBe('image/png')
+    expect(storedPhoto?.size).toBe(9)
+
+    await repository.remove(created.stableId)
+    await expect(repository.getPhoto(created.stableId)).resolves.toBeUndefined()
+  })
+
+  it('remplace puis retire la photo d’un petit bonheur', async () => {
+    const repository = createLittleHappinessRepository({ databaseName })
+    const created = await repository.create({
+      text: 'Une photo peut changer',
+      photo: new Blob(['ancienne'], { type: 'image/jpeg' }),
+    })
+
+    await repository.update(created.stableId, {
+      text: created.text,
+      photo: new Blob(['nouvelle'], { type: 'image/webp' }),
+    })
+
+    const replacement = await repository.getPhoto(created.stableId)
+    expect(replacement?.type).toBe('image/webp')
+    expect(replacement?.size).toBe(8)
+
+    await repository.update(created.stableId, {
+      text: created.text,
+      photo: null,
+    })
+    await expect(repository.getPhoto(created.stableId)).resolves.toBeUndefined()
   })
 
   it('retire le titre quand une modification laisse le titre vide', async () => {

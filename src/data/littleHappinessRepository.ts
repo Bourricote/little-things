@@ -12,12 +12,14 @@ export type LittleHappiness = {
 export type NewLittleHappiness = {
   text: string
   title?: string
+  photo?: Blob | null
 }
 
 export type LittleHappinessRepository = {
   create(input: NewLittleHappiness): Promise<LittleHappiness>
   update(stableId: string, input: NewLittleHappiness): Promise<LittleHappiness>
   remove(stableId: string): Promise<void>
+  getPhoto(stableId: string): Promise<Blob | undefined>
   listAll(): Promise<LittleHappiness[]>
   listByLocalDate(localDate: string): Promise<LittleHappiness[]>
 }
@@ -27,9 +29,12 @@ type RepositoryOptions = {
   now?: () => Date
 }
 
-const DATABASE_VERSION = 1
+const DATABASE_VERSION = 2
 const STORE_NAME = 'littleHappiness'
+const PHOTO_STORE_NAME = 'littleHappinessPhotos'
 const DEFAULT_DATABASE_NAME = 'little-things'
+const MAX_PHOTO_SIZE = 10 * 1024 * 1024
+const ACCEPTED_PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
 export class LittleHappinessValidationError extends Error {
   constructor(message: string) {
@@ -60,10 +65,17 @@ export function createLittleHappinessRepository(
       const request = indexedDB.open(databaseName, DATABASE_VERSION)
 
       request.onupgradeneeded = () => {
-        const store = request.result.createObjectStore(STORE_NAME, {
-          keyPath: 'stableId',
-        })
-        store.createIndex('localDate', 'localDate')
+        if (!request.result.objectStoreNames.contains(STORE_NAME)) {
+          const store = request.result.createObjectStore(STORE_NAME, {
+            keyPath: 'stableId',
+          })
+          store.createIndex('localDate', 'localDate')
+        }
+        if (!request.result.objectStoreNames.contains(PHOTO_STORE_NAME)) {
+          request.result.createObjectStore(PHOTO_STORE_NAME, {
+            keyPath: 'stableId',
+          })
+        }
       }
       request.onsuccess = () => {
         request.result.onversionchange = () => request.result.close()
@@ -100,6 +112,21 @@ export function createLittleHappinessRepository(
           )
         }
       }
+      if (input.photo !== undefined && input.photo !== null) {
+        if (!(input.photo instanceof Blob)) {
+          throw new LittleHappinessValidationError('La photo doit être un fichier.')
+        }
+        if (!ACCEPTED_PHOTO_TYPES.has(input.photo.type)) {
+          throw new LittleHappinessValidationError(
+            'Choisis une photo au format JPEG, PNG ou WebP.'
+          )
+        }
+        if (input.photo.size > MAX_PHOTO_SIZE) {
+          throw new LittleHappinessValidationError(
+            'La photo ne peut pas dépasser 10 Mo.'
+          )
+        }
+      }
 
       const timestamp = now().toISOString()
       const record: LittleHappiness = {
@@ -113,10 +140,26 @@ export function createLittleHappinessRepository(
         schemaVersion: DATABASE_VERSION,
       }
       const database = await openDatabase()
+      const photoBytes = input.photo
+        ? await input.photo.arrayBuffer()
+        : undefined
 
       await new Promise<void>((resolve, reject) => {
-        const transaction = database.transaction(STORE_NAME, 'readwrite')
+        const transaction = database.transaction(
+          [STORE_NAME, PHOTO_STORE_NAME],
+          'readwrite'
+        )
         transaction.objectStore(STORE_NAME).add(record)
+        if (input.photo && photoBytes) {
+          transaction
+            .objectStore(PHOTO_STORE_NAME)
+            .put({
+              stableId: record.stableId,
+              bytes: photoBytes,
+              type: input.photo.type,
+              size: input.photo.size,
+            })
+        }
         transaction.oncomplete = () => resolve()
         transaction.onerror = () => reject(transaction.error)
         transaction.onabort = () => reject(transaction.error)
@@ -148,10 +191,30 @@ export function createLittleHappinessRepository(
           )
         }
       }
+      if (input.photo !== undefined && input.photo !== null) {
+        if (!(input.photo instanceof Blob)) {
+          throw new LittleHappinessValidationError('La photo doit être un fichier.')
+        }
+        if (!ACCEPTED_PHOTO_TYPES.has(input.photo.type)) {
+          throw new LittleHappinessValidationError(
+            'Choisis une photo au format JPEG, PNG ou WebP.'
+          )
+        }
+        if (input.photo.size > MAX_PHOTO_SIZE) {
+          throw new LittleHappinessValidationError(
+            'La photo ne peut pas dépasser 10 Mo.'
+          )
+        }
+      }
 
+      const photoBytes =
+        input.photo instanceof Blob ? await input.photo.arrayBuffer() : undefined
       const database = await openDatabase()
       return await new Promise<LittleHappiness>((resolve, reject) => {
-        const transaction = database.transaction(STORE_NAME, 'readwrite')
+        const transaction = database.transaction(
+          [STORE_NAME, PHOTO_STORE_NAME],
+          'readwrite'
+        )
         const store = transaction.objectStore(STORE_NAME)
         const getRequest = store.get(stableId)
 
@@ -170,6 +233,18 @@ export function createLittleHappinessRepository(
           }
           if (!title) delete updated.title
           store.put(updated)
+          if (input.photo instanceof Blob && photoBytes) {
+            transaction
+              .objectStore(PHOTO_STORE_NAME)
+              .put({
+                stableId,
+                bytes: photoBytes,
+                type: input.photo.type,
+                size: input.photo.size,
+              })
+          } else if (input.photo === null) {
+            transaction.objectStore(PHOTO_STORE_NAME).delete(stableId)
+          }
           transaction.oncomplete = () => resolve(updated)
         }
         transaction.onerror = () => reject(transaction.error)
@@ -180,11 +255,34 @@ export function createLittleHappinessRepository(
     async remove(stableId) {
       const database = await openDatabase()
       await new Promise<void>((resolve, reject) => {
-        const transaction = database.transaction(STORE_NAME, 'readwrite')
+        const transaction = database.transaction(
+          [STORE_NAME, PHOTO_STORE_NAME],
+          'readwrite'
+        )
         transaction.objectStore(STORE_NAME).delete(stableId)
+        transaction.objectStore(PHOTO_STORE_NAME).delete(stableId)
         transaction.oncomplete = () => resolve()
         transaction.onerror = () => reject(transaction.error)
         transaction.onabort = () => reject(transaction.error)
+      })
+    },
+
+    async getPhoto(stableId) {
+      const database = await openDatabase()
+      return await new Promise<Blob | undefined>((resolve, reject) => {
+        const transaction = database.transaction(PHOTO_STORE_NAME, 'readonly')
+        const request = transaction.objectStore(PHOTO_STORE_NAME).get(stableId)
+        request.onsuccess = () => {
+          const record = request.result as
+            | { stableId: string; bytes: ArrayBuffer; type: string; size: number }
+            | undefined
+          if (!record) {
+            resolve(undefined)
+            return
+          }
+          resolve(new Blob([record.bytes], { type: record.type }))
+        }
+        request.onerror = () => reject(request.error)
       })
     },
 

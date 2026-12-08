@@ -14,6 +14,65 @@ type AppProps = {
   repository?: LittleHappinessRepository
 }
 
+function EntryPhoto({
+  repository,
+  stableId,
+  className,
+}: {
+  repository: LittleHappinessRepository
+  stableId: string
+  className: string
+}) {
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null)
+  const [isUnreadable, setIsUnreadable] = useState(false)
+
+  useEffect(() => {
+    let isCurrent = true
+    let objectUrl: string | undefined
+    void repository.getPhoto(stableId).then(
+      (photo) => {
+        if (!isCurrent) return
+        if (!photo) {
+          setIsUnreadable(false)
+          setPhotoUrl(null)
+          return
+        }
+        if (typeof URL.createObjectURL === 'function') {
+          objectUrl = URL.createObjectURL(photo)
+          setPhotoUrl(objectUrl)
+        } else {
+          setPhotoUrl(null)
+        }
+      },
+      () => {
+        if (isCurrent) setPhotoUrl(null)
+      }
+    )
+
+    return () => {
+      isCurrent = false
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [repository, stableId])
+
+  if (!photoUrl || isUnreadable) {
+    return (
+      <div className={`${className} photo-placeholder`} role="img" aria-label="Photo indisponible">
+        Photo indisponible
+      </div>
+    )
+  }
+
+  return (
+    <img
+      className={className}
+      src={photoUrl}
+      alt="Photo du petit bonheur"
+      onError={() => setIsUnreadable(true)}
+    />
+  )
+}
+
 const destinations: Array<{ label: View; icon: string }> = [
   { label: 'Aujourd’hui', icon: '☀' },
   { label: 'Journal', icon: '▦' },
@@ -40,6 +99,9 @@ function App({ repository = defaultRepository }: AppProps) {
   const [title, setTitle] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [photoFile, setPhotoFile] = useState<File | null>(null)
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null)
+  const [removeCurrentPhoto, setRemoveCurrentPhoto] = useState(false)
 
   useEffect(() => {
     if ('serviceWorker' in navigator) {
@@ -102,10 +164,13 @@ function App({ repository = defaultRepository }: AppProps) {
       const created = await repository.create({
         text,
         ...(title.trim() ? { title } : {}),
+        ...(photoFile ? { photo: photoFile } : {}),
       })
       setTodayEntries((entries) => [created, ...entries])
       setText('')
       setTitle('')
+      setPhotoFile(null)
+      setPhotoPreviewUrl(null)
       setIsAddFormOpen(false)
     } catch (saveError) {
       setError(
@@ -122,7 +187,55 @@ function App({ repository = defaultRepository }: AppProps) {
     setIsAddFormOpen(false)
     setText('')
     setTitle('')
+    setPhotoFile(null)
+    if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl)
+    setPhotoPreviewUrl(null)
     setError(null)
+  }
+
+  function choosePhoto(file: File | undefined) {
+    if (!file) return
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setPhotoFile(null)
+      if (photoPreviewUrl && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(photoPreviewUrl)
+      }
+      setPhotoPreviewUrl(null)
+      setError('Choisis une photo au format JPEG, PNG ou WebP.')
+      return
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setPhotoFile(null)
+      if (photoPreviewUrl && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(photoPreviewUrl)
+      }
+      setPhotoPreviewUrl(null)
+      setError('La photo ne peut pas dépasser 10 Mo.')
+      return
+    }
+
+    setError(null)
+    setPhotoFile(file)
+    setRemoveCurrentPhoto(false)
+    if (typeof URL.createObjectURL === 'function') {
+      if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl)
+      setPhotoPreviewUrl(URL.createObjectURL(file))
+    }
+  }
+
+  function removePhotoBeforeSave() {
+    setPhotoFile(null)
+    if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl)
+    setPhotoPreviewUrl(null)
+    setRemoveCurrentPhoto(true)
+  }
+
+  function cancelEditing() {
+    setIsEditing(false)
+    setPhotoFile(null)
+    setRemoveCurrentPhoto(false)
+    if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl)
+    setPhotoPreviewUrl(null)
   }
 
   function openJournalEntry(entry: LittleHappiness) {
@@ -134,6 +247,15 @@ function App({ repository = defaultRepository }: AppProps) {
     setSelectedEntry(entry)
     setEditTitle(entry.title ?? '')
     setEditText(entry.text)
+    setPhotoFile(null)
+    setRemoveCurrentPhoto(false)
+    if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl)
+    setPhotoPreviewUrl(null)
+    void repository.getPhoto(entry.stableId).then((photo) => {
+      if (photo && typeof URL.createObjectURL === 'function') {
+        setPhotoPreviewUrl(URL.createObjectURL(photo))
+      }
+    })
     setIsEditing(true)
   }
 
@@ -147,6 +269,11 @@ function App({ repository = defaultRepository }: AppProps) {
       const updated = await repository.update(selectedEntry.stableId, {
         text: editText,
         ...(editTitle.trim() ? { title: editTitle } : {}),
+        ...(photoFile
+          ? { photo: photoFile }
+          : removeCurrentPhoto
+            ? { photo: null }
+            : {}),
       })
       setJournalEntries((entries) =>
         entries.map((entry) =>
@@ -253,6 +380,11 @@ function App({ repository = defaultRepository }: AppProps) {
                   {todayEntries.map((entry) => (
                     <li key={entry.stableId}>
                       <article className="happiness-card">
+                        <EntryPhoto
+                          repository={repository}
+                          stableId={entry.stableId}
+                          className="happiness-photo"
+                        />
                         {entry.title && <h3>{entry.title}</h3>}
                         <p>{entry.text}</p>
                       </article>
@@ -282,6 +414,26 @@ function App({ repository = defaultRepository }: AppProps) {
                   value={text}
                   onChange={(event) => setText(event.target.value)}
                 />
+                <label htmlFor="happiness-photo">Photo (facultatif)</label>
+                <input
+                  id="happiness-photo"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  capture="environment"
+                  onChange={(event) => choosePhoto(event.target.files?.[0])}
+                />
+                {photoPreviewUrl && (
+                  <div className="photo-preview">
+                    <img src={photoPreviewUrl} alt="Aperçu de la photo" />
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={removePhotoBeforeSave}
+                    >
+                      Retirer la photo
+                    </button>
+                  </div>
+                )}
                 {error && <p className="form-error" role="alert">{error}</p>}
                 <div className="form-actions">
                   <button
@@ -370,12 +522,32 @@ function App({ repository = defaultRepository }: AppProps) {
                       value={editText}
                       onChange={(event) => setEditText(event.target.value)}
                     />
+                    <label htmlFor="edit-photo">Photo (facultatif)</label>
+                    <input
+                      id="edit-photo"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      capture="environment"
+                      onChange={(event) => choosePhoto(event.target.files?.[0])}
+                    />
+                    {photoPreviewUrl && (
+                      <div className="photo-preview">
+                        <img src={photoPreviewUrl} alt="Aperçu de la photo" />
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={removePhotoBeforeSave}
+                        >
+                          Retirer la photo
+                        </button>
+                      </div>
+                    )}
                     {error && <p className="form-error" role="alert">{error}</p>}
                     <div className="form-actions">
                       <button
                         type="button"
                         className="secondary-button"
-                        onClick={() => setIsEditing(false)}
+                        onClick={cancelEditing}
                       >
                         Annuler
                       </button>
@@ -387,6 +559,11 @@ function App({ repository = defaultRepository }: AppProps) {
                 ) : (
                   <>
                     {selectedEntry.title && <h2>{selectedEntry.title}</h2>}
+                    <EntryPhoto
+                      repository={repository}
+                      stableId={selectedEntry.stableId}
+                      className="journal-detail-photo"
+                    />
                     <p className="journal-detail-text">{selectedEntry.text}</p>
                     <time dateTime={selectedEntry.localDate}>{selectedEntry.localDate}</time>
                     {error && <p className="form-error" role="alert">{error}</p>}
