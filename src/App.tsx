@@ -28,6 +28,13 @@ function App({ repository = defaultRepository }: AppProps) {
   const [localDate] = useState(() => getLocalDate(new Date()))
   const [todayEntries, setTodayEntries] = useState<LittleHappiness[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [journalEntries, setJournalEntries] = useState<LittleHappiness[]>([])
+  const [isJournalLoading, setIsJournalLoading] = useState(false)
+  const [journalDate, setJournalDate] = useState(localDate)
+  const [selectedEntry, setSelectedEntry] = useState<LittleHappiness | null>(null)
+  const [isEditing, setIsEditing] = useState(false)
+  const [editTitle, setEditTitle] = useState('')
+  const [editText, setEditText] = useState('')
   const [isAddFormOpen, setIsAddFormOpen] = useState(false)
   const [text, setText] = useState('')
   const [title, setTitle] = useState('')
@@ -62,6 +69,30 @@ function App({ repository = defaultRepository }: AppProps) {
     }
   }, [localDate, repository])
 
+  useEffect(() => {
+    if (activeView !== 'Journal') return
+
+    let isCurrent = true
+    void repository.listAll().then(
+      (entries) => {
+        if (isCurrent) {
+          setJournalEntries(entries)
+          setIsJournalLoading(false)
+        }
+      },
+      () => {
+        if (isCurrent) {
+          setError('Impossible de charger le journal.')
+          setIsJournalLoading(false)
+        }
+      }
+    )
+
+    return () => {
+      isCurrent = false
+    }
+  }, [activeView, repository])
+
   async function saveLittleHappiness(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError(null)
@@ -93,6 +124,78 @@ function App({ repository = defaultRepository }: AppProps) {
     setTitle('')
     setError(null)
   }
+
+  function openJournalEntry(entry: LittleHappiness) {
+    setSelectedEntry(entry)
+    setIsEditing(false)
+  }
+
+  function startEditing(entry: LittleHappiness) {
+    setSelectedEntry(entry)
+    setEditTitle(entry.title ?? '')
+    setEditText(entry.text)
+    setIsEditing(true)
+  }
+
+  async function saveEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selectedEntry) return
+
+    setError(null)
+    setIsSaving(true)
+    try {
+      const updated = await repository.update(selectedEntry.stableId, {
+        text: editText,
+        ...(editTitle.trim() ? { title: editTitle } : {}),
+      })
+      setJournalEntries((entries) =>
+        entries.map((entry) =>
+          entry.stableId === updated.stableId ? updated : entry
+        )
+      )
+      setTodayEntries((entries) =>
+        entries.map((entry) =>
+          entry.stableId === updated.stableId ? updated : entry
+        )
+      )
+      setSelectedEntry(updated)
+      setIsEditing(false)
+    } catch (saveError) {
+      setError(
+        saveError instanceof LittleHappinessValidationError
+          ? saveError.message
+          : 'Impossible de modifier ce petit bonheur.'
+      )
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function removeEntry(entry: LittleHappiness) {
+    if (!window.confirm('Supprimer définitivement ce petit bonheur ?')) return
+
+    setError(null)
+    setIsSaving(true)
+    try {
+      await repository.remove(entry.stableId)
+      setJournalEntries((entries) =>
+        entries.filter((candidate) => candidate.stableId !== entry.stableId)
+      )
+      setTodayEntries((entries) =>
+        entries.filter((candidate) => candidate.stableId !== entry.stableId)
+      )
+      setSelectedEntry(null)
+      setIsEditing(false)
+    } catch {
+      setError('Impossible de supprimer ce petit bonheur.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const filteredJournalEntries = journalDate
+    ? journalEntries.filter((entry) => entry.localDate === journalDate)
+    : journalEntries
 
   return (
     <div className="app-shell">
@@ -186,9 +289,110 @@ function App({ repository = defaultRepository }: AppProps) {
           </>
         )}
         {activeView === 'Journal' && (
-          <section className="empty-state">
-            <h2>Ton journal est prêt</h2>
-            <p>Les petits bonheurs apparaitront ici, regroupés par date.</p>
+          <section className="journal-panel" aria-label="Journal des petits bonheurs">
+            <div className="journal-filter">
+              <label htmlFor="journal-date">Filtrer par date</label>
+              <input
+                id="journal-date"
+                type="date"
+                value={journalDate}
+                onChange={(event) => {
+                  setJournalDate(event.target.value)
+                  setSelectedEntry(null)
+                  setIsEditing(false)
+                }}
+              />
+            </div>
+
+            {isJournalLoading && (
+              <p className="muted" role="status">Chargement du journal…</p>
+            )}
+            {!isJournalLoading && filteredJournalEntries.length === 0 && (
+              <div className="empty-state journal-empty">
+                <h2>Aucun petit bonheur à cette date</h2>
+                <p>Choisis une autre date pour parcourir ton journal.</p>
+              </div>
+            )}
+            {!isJournalLoading && filteredJournalEntries.length > 0 && (
+              <ul className="journal-list">
+                {filteredJournalEntries.map((entry) => (
+                  <li key={entry.stableId}>
+                    <button
+                      type="button"
+                      className="journal-entry"
+                      onClick={() => openJournalEntry(entry)}
+                    >
+                      <time dateTime={entry.localDate}>{entry.localDate}</time>
+                      {entry.title && <strong>{entry.title}</strong>}
+                      <span>{entry.text}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {selectedEntry && (
+              <section className="journal-detail" aria-label="Détail du petit bonheur">
+                {isEditing ? (
+                  <form className="happiness-form" onSubmit={saveEdit}>
+                    <h2>Modifier le petit bonheur</h2>
+                    <label htmlFor="edit-title">Titre (facultatif)</label>
+                    <input
+                      id="edit-title"
+                      type="text"
+                      maxLength={120}
+                      value={editTitle}
+                      onChange={(event) => setEditTitle(event.target.value)}
+                    />
+                    <label htmlFor="edit-text">Ton petit bonheur</label>
+                    <textarea
+                      id="edit-text"
+                      required
+                      maxLength={10_000}
+                      value={editText}
+                      onChange={(event) => setEditText(event.target.value)}
+                    />
+                    {error && <p className="form-error" role="alert">{error}</p>}
+                    <div className="form-actions">
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => setIsEditing(false)}
+                      >
+                        Annuler
+                      </button>
+                      <button type="submit" className="primary-button" disabled={isSaving}>
+                        {isSaving ? 'Enregistrement…' : 'Enregistrer'}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    {selectedEntry.title && <h2>{selectedEntry.title}</h2>}
+                    <p className="journal-detail-text">{selectedEntry.text}</p>
+                    <time dateTime={selectedEntry.localDate}>{selectedEntry.localDate}</time>
+                    {error && <p className="form-error" role="alert">{error}</p>}
+                    <div className="form-actions">
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => removeEntry(selectedEntry)}
+                        disabled={isSaving}
+                      >
+                        Supprimer
+                      </button>
+                      <button
+                        type="button"
+                        className="primary-button"
+                        onClick={() => startEditing(selectedEntry)}
+                      >
+                        Modifier
+                      </button>
+                    </div>
+                  </>
+                )}
+              </section>
+            )}
           </section>
         )}
         {activeView === 'Recherche' && (

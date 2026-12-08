@@ -66,4 +66,43 @@ describe('Little things PWA shell', () => {
     )
     expect(screen.queryByRole('textbox', { name: 'Ton petit bonheur' })).not.toBeInTheDocument()
   })
+
+  it('affiche les petits bonheurs du Journal pour la date choisie', async () => {
+    await repository.create({
+      text: 'Un souvenir visible dans le Journal',
+      title: 'Journal',
+    })
+    render(<App repository={repository} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Journal' }))
+
+    expect(await screen.findByText('Un souvenir visible dans le Journal')).toBeInTheDocument()
+  })
+
+  it('consulte, modifie puis supprime un petit bonheur depuis le Journal', async () => {
+    await repository.create({
+      text: 'Texte à modifier',
+      title: 'Titre initial',
+    })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<App repository={repository} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Journal' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Titre initial/ }))
+
+    expect(screen.getByRole('heading', { name: 'Titre initial' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Modifier' }))
+    fireEvent.change(screen.getByLabelText('Titre (facultatif)'), {
+      target: { value: 'Titre modifié' },
+    })
+    fireEvent.change(screen.getByLabelText('Ton petit bonheur'), {
+      target: { value: 'Texte modifié' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
+
+    expect(await screen.findByRole('heading', { name: 'Titre modifié' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Supprimer' }))
+
+    expect(await screen.findByText('Aucun petit bonheur à cette date')).toBeInTheDocument()
+  })
 })

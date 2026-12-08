@@ -52,4 +52,46 @@ describe('repository des petits bonheurs', () => {
     )
     await expect(repository.listByLocalDate('2026-12-08')).resolves.toEqual([])
   })
+
+  it('modifie un petit bonheur sans changer sa date locale', async () => {
+    const createdAt = new Date('2026-12-08T12:00:00.000Z')
+    const updatedAt = new Date('2026-12-08T18:30:00.000Z')
+    let currentTime = createdAt
+    const repository = createLittleHappinessRepository({
+      databaseName,
+      now: () => currentTime,
+    })
+    const created = await repository.create({
+      text: 'Texte initial',
+      title: 'Titre initial',
+    })
+
+    currentTime = updatedAt
+    const updated = await repository.update(created.stableId, {
+      text: 'Texte modifié',
+      title: 'Titre modifié',
+    })
+
+    expect(updated).toMatchObject({
+      stableId: created.stableId,
+      text: 'Texte modifié',
+      title: 'Titre modifié',
+      localDate: '2026-12-08',
+      occurredAtUtc: created.occurredAtUtc,
+      createdAtUtc: created.createdAtUtc,
+      updatedAtUtc: '2026-12-08T18:30:00.000Z',
+    })
+    await expect(repository.listByLocalDate('2026-12-08')).resolves.toEqual([
+      updated,
+    ])
+  })
+
+  it('supprime définitivement un petit bonheur', async () => {
+    const repository = createLittleHappinessRepository({ databaseName })
+    const created = await repository.create({ text: 'À supprimer' })
+
+    await repository.remove(created.stableId)
+
+    await expect(repository.listByLocalDate('2026-12-08')).resolves.toEqual([])
+  })
 })

@@ -127,13 +127,78 @@
 .search-panel,
 .settings-list,
 .today-list,
-.happiness-form {
+.happiness-form,
+.journal-panel,
+.journal-detail {
   display: grid;
   gap: 12px;
   border: 1px solid #e7e4da;
   border-radius: 20px;
   background: #fff;
   padding: 20px;
+}
+
+.journal-filter {
+  display: grid;
+  gap: 8px;
+}
+
+.journal-filter input {
+  min-height: 48px;
+  box-sizing: border-box;
+  border: 1px solid #d9d6cb;
+  border-radius: 12px;
+  padding: 0 14px;
+  font: inherit;
+}
+
+.journal-empty {
+  min-height: 260px;
+}
+
+.journal-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journal-entry {
+  width: 100%;
+  display: grid;
+  gap: 6px;
+  border: 1px solid #ece8dc;
+  border-radius: 14px;
+  background: #faf9f5;
+  padding: 14px;
+  color: #25251f;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.journal-entry time,
+.journal-detail time {
+  color: #77776d;
+  font-size: 13px;
+}
+
+.journal-entry span,
+.journal-detail-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.journal-detail {
+  border-top: 1px solid #e7e4da;
+  margin-top: 4px;
+  padding: 20px 0 0;
+}
+
+.journal-detail h2,
+.journal-detail p {
+  margin: 0;
 }
 
 .search-panel input {
