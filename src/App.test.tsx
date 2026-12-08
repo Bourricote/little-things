@@ -45,7 +45,9 @@ describe('Little things PWA shell', () => {
   it('enregistre le Service Worker au chargement', () => {
     render(<App repository={repository} />)
 
-    expect(navigator.serviceWorker.register).toHaveBeenCalledWith('/sw.js')
+    expect(navigator.serviceWorker.register).toHaveBeenCalledWith(
+      `${import.meta.env.BASE_URL}sw.js`
+    )
   })
 
   it('permet d’ajouter un petit bonheur sans titre à la date du jour', async () => {

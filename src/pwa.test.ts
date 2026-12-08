@@ -9,15 +9,16 @@ describe('PWA assets', () => {
     )
 
     expect(manifest.name).toBe('Little things')
-    expect(manifest.start_url).toBe('/')
+    expect(manifest.start_url).toBe('./')
+    expect(manifest.scope).toBe('./')
     expect(manifest.display).toBe('standalone')
     expect(manifest.background_color).toBe('#fbf4ef')
     expect(manifest.theme_color).toBe('#914c3d')
     expect(manifest.icons).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ src: '/icon-192.png', sizes: '192x192' }),
-        expect.objectContaining({ src: '/icon-512.png', sizes: '512x512' }),
-        expect.objectContaining({ src: '/icon.svg', sizes: 'any' }),
+        expect.objectContaining({ src: './icon-192.png', sizes: '192x192' }),
+        expect.objectContaining({ src: './icon-512.png', sizes: '512x512' }),
+        expect.objectContaining({ src: './icon.svg', sizes: 'any' }),
       ])
     )
   })
@@ -28,7 +29,9 @@ describe('PWA assets', () => {
       'utf8'
     )
 
-    expect(serviceWorker).toContain("['/', '/manifest.webmanifest', '/icon.svg']")
+    expect(serviceWorker).toContain('const APP_URL = self.registration.scope')
+    expect(serviceWorker).toContain("new URL('manifest.webmanifest', APP_URL).href")
+    expect(serviceWorker).toContain('await fetch(APP_URL)')
     expect(serviceWorker).toContain("indexHtml.matchAll")
     expect(serviceWorker).toContain("cache.addAll(assetUrls)")
     expect(serviceWorker).not.toContain("cache.put(event.request")

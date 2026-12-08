@@ -1,15 +1,21 @@
-const CACHE_NAME = 'little-things-shell-v2'
-const SHELL_URLS = ['/', '/manifest.webmanifest', '/icon.svg']
+const CACHE_NAME = 'little-things-shell-v3'
+const APP_URL = self.registration.scope
+const SHELL_URLS = [
+  APP_URL,
+  new URL('manifest.webmanifest', APP_URL).href,
+  new URL('icon.svg', APP_URL).href,
+]
+const REMINDER_URL = new URL('#rappel', APP_URL).href
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
       await cache.addAll(SHELL_URLS)
-      const indexResponse = await fetch('/')
+      const indexResponse = await fetch(APP_URL)
       const indexHtml = await indexResponse.text()
       const assetUrls = Array.from(
         indexHtml.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g),
-        (match) => match[1]
+        (match) => new URL(match[1], APP_URL).href
       )
       await cache.addAll(assetUrls)
     })
@@ -44,7 +50,7 @@ self.addEventListener('fetch', (event) => {
         return response
       }).catch(() => {
         if (event.request.mode === 'navigate') {
-          return caches.match('/')
+          return caches.match(APP_URL)
         }
         return Response.error()
       })
@@ -59,11 +65,11 @@ self.addEventListener('notificationclick', (event) => {
       for (const client of clients) {
         if ('focus' in client) {
           return client.focus().then(() => {
-            if ('navigate' in client) return client.navigate('/#rappel')
+            if ('navigate' in client) return client.navigate(REMINDER_URL)
           })
         }
       }
-      return self.clients.openWindow('/#rappel')
+      return self.clients.openWindow(REMINDER_URL)
     })
   )
 })
