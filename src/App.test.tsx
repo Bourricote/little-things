@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import JSZip from 'jszip'
 import App from './App'
 import { createLittleHappinessRepository } from './data/littleHappinessRepository'
 
@@ -312,6 +313,94 @@ describe('Little things PWA shell', () => {
     fireEvent.change(reminderTime, { target: { value: '21:15' } })
     expect(reminderTime).toHaveValue('21:15')
     expect(localStorage.getItem('little-things-reminder-time')).toBe('21:15')
+  })
+
+  it('prévalide une archive avec une photo manquante et annonce son placeholder', async () => {
+    const zip = new JSZip()
+    const record = {
+      stableId: '11111111-1111-4111-8111-111111111111',
+      text: 'Souvenir avec photo manquante',
+      localDate: '2026-12-08',
+      occurredAtUtc: '2026-12-08T12:00:00.000Z',
+      createdAtUtc: '2026-12-08T12:00:00.000Z',
+      updatedAtUtc: '2026-12-08T12:00:00.000Z',
+      schemaVersion: 2,
+      photo: {
+        photoId: '22222222-2222-4222-8222-222222222222',
+        mimeType: 'image/png',
+        byteSize: 8,
+      },
+    }
+    zip.file('manifest.json', JSON.stringify({
+      formatVersion: 1,
+      appId: 'little-things',
+      exportedAtUtc: '2026-12-08T12:00:00.000Z',
+      dataSchemaVersion: 2,
+      littleHappinessCount: 1,
+      photoCount: 1,
+      photos: [record.photo],
+    }))
+    zip.file('data/little-things.json', JSON.stringify([record], null, 2))
+    const archive = await zip.generateAsync({ type: 'blob' })
+    const archiveFile = new File([archive], 'little-things.zip', {
+      type: 'application/zip',
+    })
+    render(<App repository={repository} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Réglages' }))
+    fireEvent.change(screen.getByLabelText('Restaurer une archive ZIP'), {
+      target: { files: [archiveFile] },
+    })
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      '1 photo(s) en placeholder'
+    )
+  })
+
+  it('exporte les données sans conserver une référence à une photo absente', async () => {
+    const created = await repository.create({
+      text: 'Souvenir exporté',
+      photo: new Blob(
+        [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
+        { type: 'image/png' }
+      ),
+    })
+    vi.spyOn(repository, 'getPhoto').mockResolvedValue(undefined)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    let archiveBlob: Blob | undefined
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn((blob: Blob) => {
+        archiveBlob = blob
+        return 'blob:little-things-archive'
+      }),
+    })
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
+    })
+    render(<App repository={repository} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Réglages' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Exporter' }))
+
+    await vi.waitFor(() => expect(archiveBlob).toBeDefined())
+    const zip = await JSZip.loadAsync(archiveBlob!)
+    const manifest = JSON.parse(
+      await zip.file('manifest.json')!.async('text')
+    ) as { photoCount: number; littleHappinessCount: number }
+    const records = JSON.parse(
+      await zip.file('data/little-things.json')!.async('text')
+    ) as Array<{ stableId: string; photo?: unknown }>
+
+    expect(manifest).toMatchObject({
+      littleHappinessCount: 1,
+      photoCount: 0,
+    })
+    expect(records).toEqual([
+      expect.objectContaining({ stableId: created.stableId }),
+    ])
+    expect(records[0]).not.toHaveProperty('photo')
   })
 
   it('affiche tous les petits bonheurs du jour dès que le rappel est dû', async () => {

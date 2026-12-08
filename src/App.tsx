@@ -116,6 +116,7 @@ function App({ repository = defaultRepository }: AppProps) {
   const [restoreSummary, setRestoreSummary] = useState<{
     count: number
     photoCount: number
+    placeholderCount: number
   } | null>(null)
   const [restorePayload, setRestorePayload] = useState<{
     records: LittleHappiness[]
@@ -491,6 +492,7 @@ function App({ repository = defaultRepository }: AppProps) {
       const photosFolder = zip.folder('photos')
       if (!photosFolder) throw new Error('Impossible de créer le dossier photos.')
 
+      const exportedRecords = records.map((record) => ({ ...record }))
       const photoManifest: Array<{
         photoId: string
         mimeType: string
@@ -500,11 +502,12 @@ function App({ repository = defaultRepository }: AppProps) {
       }> = []
       let unreadableCount = 0
 
-      for (const record of records) {
+      for (const [index, record] of records.entries()) {
         if (!record.photo) continue
         const photo = await repository.getPhoto(record.stableId)
         if (!photo) {
           unreadableCount += 1
+          delete exportedRecords[index].photo
           continue
         }
         const extension =
@@ -538,11 +541,11 @@ function App({ repository = defaultRepository }: AppProps) {
         appId: 'little-things',
         exportedAtUtc: new Date().toISOString(),
         dataSchemaVersion: 2,
-        littleHappinessCount: records.length,
+        littleHappinessCount: exportedRecords.length,
         photoCount: photoManifest.length,
         photos: photoManifest,
       }
-      zip.file('data/little-things.json', JSON.stringify(records, null, 2))
+      zip.file('data/little-things.json', JSON.stringify(exportedRecords, null, 2))
       zip.file('manifest.json', JSON.stringify(manifest, null, 2))
       const archive = await zip.generateAsync({ type: 'blob' })
       const url = URL.createObjectURL(archive)
@@ -566,18 +569,14 @@ function App({ repository = defaultRepository }: AppProps) {
         throw new Error('Cette archive dépasse 1 Go.')
       }
       const zip = await JSZip.loadAsync(file)
-      const allowed = new Set(['manifest.json', 'data/little-things.json'])
+      let decompressedSize = 0
       for (const entry of Object.values(zip.files)) {
-        if (
-          entry.dir ||
-          entry.name.startsWith('photos/')
-        ) {
-          if (!entry.name.startsWith('photos/') && entry.name !== '') continue
-          continue
-        }
-        if (!allowed.has(entry.name)) {
-          throw new Error('L’archive contient un fichier inattendu.')
-        }
+        if (entry.dir) continue
+        const entryBytes = await entry.async('uint8array')
+        decompressedSize += entryBytes.byteLength
+      }
+      if (decompressedSize > 1024 * 1024 * 1024) {
+        throw new Error('Cette archive dépasse 1 Go une fois décompressée.')
       }
       const manifestFile = zip.file('manifest.json')
       const dataFile = zip.file('data/little-things.json')
@@ -588,32 +587,107 @@ function App({ repository = defaultRepository }: AppProps) {
         dataSchemaVersion: number
         littleHappinessCount: number
         photoCount: number
+        photos: Array<{
+          photoId: string
+          mimeType: string
+          byteSize: number
+        }>
       }
       if (
         manifest.formatVersion !== 1 ||
         manifest.appId !== 'little-things' ||
-        manifest.dataSchemaVersion !== 2
+        manifest.dataSchemaVersion !== 2 ||
+        !Array.isArray(manifest.photos)
       ) {
         throw new Error('Format ou version d’archive incompatible.')
       }
       const records = JSON.parse(await dataFile.async('text')) as LittleHappiness[]
-      if (!Array.isArray(records) || records.length !== manifest.littleHappinessCount) {
+      if (
+        !Array.isArray(records) ||
+        records.length !== manifest.littleHappinessCount ||
+        manifest.photoCount !== manifest.photos.length
+      ) {
         throw new Error('Le manifeste et les données sont incohérents.')
       }
       const ids = new Set<string>()
+      const photoIds = new Map<
+        string,
+        { mimeType: string; byteSize: number }
+      >()
       for (const record of records) {
         if (ids.has(record.stableId)) throw new Error('Identifiants dupliqués.')
         ids.add(record.stableId)
         if (
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(record.stableId) ||
           typeof record.text !== 'string' ||
           record.text.trim().length === 0 ||
+          record.text.length > 10_000 ||
           typeof record.localDate !== 'string' ||
-          typeof record.createdAtUtc !== 'string'
+          typeof record.occurredAtUtc !== 'string' ||
+          typeof record.createdAtUtc !== 'string' ||
+          typeof record.updatedAtUtc !== 'string' ||
+          record.schemaVersion !== 2
         ) {
           throw new Error('Une donnée de l’archive est invalide.')
         }
       }
+      for (const photo of manifest.photos) {
+        if (
+          !photo ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(photo.photoId) ||
+          !['image/jpeg', 'image/png', 'image/webp'].includes(photo.mimeType) ||
+          typeof photo.byteSize !== 'number' ||
+          photo.byteSize < 0 ||
+          photo.byteSize > 10 * 1024 * 1024
+        ) {
+          throw new Error('Les métadonnées photo de l’archive sont incohérentes.')
+        }
+        if (photoIds.has(photo.photoId)) {
+          throw new Error('Identifiants photo dupliqués.')
+        }
+        photoIds.set(photo.photoId, {
+          mimeType: photo.mimeType,
+          byteSize: photo.byteSize,
+        })
+      }
+      for (const record of records) {
+        if (!record.photo) continue
+        const photoMetadata = photoIds.get(record.photo.photoId)
+        if (
+          !photoMetadata ||
+          photoMetadata.mimeType !== record.photo.mimeType ||
+          photoMetadata.byteSize !== record.photo.byteSize
+        ) {
+          throw new Error('Les références entre souvenirs et photos sont incohérentes.')
+        }
+      }
+      for (const photoId of photoIds.keys()) {
+        if (!records.some((record) => record.photo?.photoId === photoId)) {
+          throw new Error('Le manifeste contient une photo sans petit bonheur associé.')
+        }
+      }
+      const allowedPaths = new Set([
+        'manifest.json',
+        'data/little-things.json',
+        'data/',
+        'photos/',
+        ...Array.from(photoIds.entries()).map(([photoId, metadata]) => {
+          const extension =
+            metadata.mimeType === 'image/jpeg'
+              ? 'jpg'
+              : metadata.mimeType === 'image/png'
+                ? 'png'
+                : 'webp'
+          return `photos/${photoId}.${extension}`
+        }),
+      ])
+      for (const entry of Object.values(zip.files)) {
+        if (!allowedPaths.has(entry.name)) {
+          throw new Error('L’archive contient un fichier inattendu.')
+        }
+      }
       const photos: Array<{ stableId: string; blob: Blob }> = []
+      let placeholderCount = 0
       for (const record of records) {
         if (!record.photo) continue
         const extension =
@@ -625,14 +699,65 @@ function App({ repository = defaultRepository }: AppProps) {
         const photoFile = zip.file(
           `photos/${record.photo.photoId}.${extension}`
         )
-        if (!photoFile) continue
-        const blob = await photoFile.async('blob')
-        photos.push({ stableId: record.stableId, blob })
+        if (!photoFile) {
+          delete record.photo
+          placeholderCount += 1
+          continue
+        }
+        const bytes = await photoFile.async('uint8array')
+        if (
+          bytes.byteLength === 0 ||
+          bytes.byteLength > 10 * 1024 * 1024
+        ) {
+          delete record.photo
+          placeholderCount += 1
+          continue
+        }
+        const isPng =
+          record.photo.mimeType === 'image/png' &&
+          bytes.length >= 8 &&
+          bytes[0] === 0x89 &&
+          bytes[1] === 0x50 &&
+          bytes[2] === 0x4e &&
+          bytes[3] === 0x47 &&
+          bytes[4] === 0x0d &&
+          bytes[5] === 0x0a &&
+          bytes[6] === 0x1a &&
+          bytes[7] === 0x0a
+        const isJpeg =
+          record.photo.mimeType === 'image/jpeg' &&
+          bytes.length >= 3 &&
+          bytes[0] === 0xff &&
+          bytes[1] === 0xd8 &&
+          bytes[2] === 0xff
+        const isWebp =
+          record.photo.mimeType === 'image/webp' &&
+          bytes.length >= 12 &&
+          bytes[0] === 0x52 &&
+          bytes[1] === 0x49 &&
+          bytes[2] === 0x46 &&
+          bytes[3] === 0x46 &&
+          bytes[8] === 0x57 &&
+          bytes[9] === 0x45 &&
+          bytes[10] === 0x42 &&
+          bytes[11] === 0x50
+        if (!isPng && !isJpeg && !isWebp) {
+          delete record.photo
+          placeholderCount += 1
+          continue
+        }
+        photos.push({
+          stableId: record.stableId,
+          blob: new Blob([new Uint8Array(bytes)], {
+            type: record.photo.mimeType,
+          }),
+        })
       }
       setRestorePayload({ records, photos })
       setRestoreSummary({
         count: records.length,
-        photoCount: manifest.photoCount,
+        photoCount: photos.length,
+        placeholderCount,
       })
     } catch (restoreError) {
       setRestoreSummary(null)
@@ -654,6 +779,7 @@ function App({ repository = defaultRepository }: AppProps) {
     setIsSaving(true)
     setError(null)
     try {
+      const completedSummary = restoreSummary
       await repository.replaceAll(
         restorePayload.records,
         restorePayload.photos
@@ -668,7 +794,7 @@ function App({ repository = defaultRepository }: AppProps) {
       setJournalEntries(restorePayload.records)
       setError(null)
       window.alert(
-        `Restauration terminée : ${restorePayload.records.length} souvenir(s), ${restorePayload.photos.length} photo(s).`
+        `Restauration terminée : ${restorePayload.records.length} souvenir(s), ${restorePayload.photos.length} photo(s), ${completedSummary?.placeholderCount ?? 0} photo(s) en placeholder.`
       )
     } catch (restoreError) {
       setError(
@@ -1089,8 +1215,9 @@ function App({ repository = defaultRepository }: AppProps) {
             {restoreSummary && (
               <div className="restore-summary" role="status">
                 <p>
-                  Archive prévalidée : {restoreSummary.count} souvenir(s),
-                  {' '}{restoreSummary.photoCount} photo(s) déclarée(s).
+                  Archive prévalidée : {restoreSummary.count} souvenir(s),{' '}
+                  {restoreSummary.photoCount} photo(s) restaurée(s),{' '}
+                  {restoreSummary.placeholderCount} photo(s) en placeholder.
                 </p>
                 <p>
                   Confirmez le remplacement complet des données locales.

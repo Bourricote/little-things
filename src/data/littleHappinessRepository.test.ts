@@ -110,6 +110,11 @@ describe('repository des petits bonheurs', () => {
     expect(storedPhoto).toBeDefined()
     expect(storedPhoto?.type).toBe('image/png')
     expect(storedPhoto?.size).toBe(8)
+    expect(created.photo).toMatchObject({
+      photoId: expect.any(String),
+      mimeType: 'image/png',
+      byteSize: 8,
+    })
 
     await repository.remove(created.stableId)
     await expect(repository.getPhoto(created.stableId)).resolves.toBeUndefined()
@@ -166,5 +171,55 @@ describe('repository des petits bonheurs', () => {
     })
 
     expect(updated).not.toHaveProperty('title')
+  })
+
+  it('remplace toutes les données de façon atomique', async () => {
+    const repository = createLittleHappinessRepository({ databaseName })
+    await repository.create({ text: 'Ancienne donnée' })
+    const restored = await repository.create({ text: 'Temporaire' })
+
+    await repository.replaceAll(
+      [{
+        ...restored,
+        stableId: '11111111-1111-4111-8111-111111111111',
+        text: 'Donnée restaurée',
+      }],
+      []
+    )
+
+    await expect(repository.listAll()).resolves.toEqual([
+      expect.objectContaining({
+        stableId: '11111111-1111-4111-8111-111111111111',
+        text: 'Donnée restaurée',
+      }),
+    ])
+  })
+
+  it('refuse une photo sans petit bonheur associé et conserve les données précédentes', async () => {
+    const repository = createLittleHappinessRepository({ databaseName })
+    await repository.create({ text: 'Ancienne donnée conservée' })
+    const orphanPhoto = new Blob(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
+      { type: 'image/png' }
+    )
+
+    await expect(
+      repository.replaceAll(
+        [{
+          stableId: '11111111-1111-4111-8111-111111111111',
+          text: 'Nouvelle donnée',
+          localDate: '2026-12-08',
+          occurredAtUtc: '2026-12-08T12:00:00.000Z',
+          createdAtUtc: '2026-12-08T12:00:00.000Z',
+          updatedAtUtc: '2026-12-08T12:00:00.000Z',
+          schemaVersion: 2,
+        }],
+        [{ stableId: '22222222-2222-4222-8222-222222222222', blob: orphanPhoto }]
+      )
+    ).rejects.toThrow('Une photo ne correspond à aucun petit bonheur.')
+
+    await expect(repository.listAll()).resolves.toEqual([
+      expect.objectContaining({ text: 'Ancienne donnée conservée' }),
+    ])
   })
 })

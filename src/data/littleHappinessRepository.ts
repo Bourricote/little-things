@@ -7,6 +7,15 @@ export type LittleHappiness = {
   createdAtUtc: string
   updatedAtUtc: string
   schemaVersion: number
+  photo?: PhotoMetadata
+}
+
+export type PhotoMetadata = {
+  photoId: string
+  mimeType: string
+  byteSize: number
+  width?: number
+  height?: number
 }
 
 export type NewLittleHappiness = {
@@ -22,6 +31,10 @@ export type LittleHappinessRepository = {
   getPhoto(stableId: string): Promise<Blob | undefined>
   listAll(): Promise<LittleHappiness[]>
   listByLocalDate(localDate: string): Promise<LittleHappiness[]>
+  replaceAll(
+    records: LittleHappiness[],
+    photos: Array<{ stableId: string; blob: Blob }>
+  ): Promise<void>
 }
 
 type RepositoryOptions = {
@@ -40,6 +53,49 @@ export class LittleHappinessValidationError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'LittleHappinessValidationError'
+  }
+}
+
+function validateTextAndTitle(input: NewLittleHappiness) {
+  const text = typeof input.text === 'string' ? input.text.trim() : ''
+  if (!text) {
+    throw new LittleHappinessValidationError('Le texte est obligatoire.')
+  }
+  if (text.length > 10_000) {
+    throw new LittleHappinessValidationError(
+      'Le texte ne peut pas dépasser 10 000 caractères.'
+    )
+  }
+
+  let title: string | undefined
+  if (input.title !== undefined) {
+    if (typeof input.title !== 'string') {
+      throw new LittleHappinessValidationError('Le titre doit être du texte.')
+    }
+    title = input.title.trim() || undefined
+    if (title && title.length > 120) {
+      throw new LittleHappinessValidationError(
+        'Le titre ne peut pas dépasser 120 caractères.'
+      )
+    }
+  }
+  return { text, title }
+}
+
+function validateStoredRecord(record: LittleHappiness) {
+  if (
+    !record ||
+    typeof record.stableId !== 'string' ||
+    typeof record.text !== 'string' ||
+    typeof record.localDate !== 'string' ||
+    typeof record.occurredAtUtc !== 'string' ||
+    typeof record.createdAtUtc !== 'string' ||
+    typeof record.updatedAtUtc !== 'string' ||
+    typeof record.schemaVersion !== 'number'
+  ) {
+    throw new LittleHappinessValidationError(
+      'Un petit bonheur enregistré est invalide. Aucun remplacement silencieux n’est effectué.'
+    )
   }
 }
 
@@ -143,28 +199,7 @@ export function createLittleHappinessRepository(
 
   return {
     async create(input) {
-      const text = typeof input.text === 'string' ? input.text.trim() : ''
-      if (!text) {
-        throw new LittleHappinessValidationError('Le texte est obligatoire.')
-      }
-      if (text.length > 10_000) {
-        throw new LittleHappinessValidationError(
-          'Le texte ne peut pas dépasser 10 000 caractères.'
-        )
-      }
-
-      let title: string | undefined
-      if (input.title !== undefined) {
-        if (typeof input.title !== 'string') {
-          throw new LittleHappinessValidationError('Le titre doit être du texte.')
-        }
-        title = input.title.trim() || undefined
-        if (title && title.length > 120) {
-          throw new LittleHappinessValidationError(
-            'Le titre ne peut pas dépasser 120 caractères.'
-          )
-        }
-      }
+      const { text, title } = validateTextAndTitle(input)
       if (input.photo instanceof Blob) await validatePhoto(input.photo)
 
       const timestamp = now().toISOString()
@@ -177,6 +212,15 @@ export function createLittleHappinessRepository(
         createdAtUtc: timestamp,
         updatedAtUtc: timestamp,
         schemaVersion: DATABASE_VERSION,
+        ...(input.photo
+          ? {
+              photo: {
+                photoId: crypto.randomUUID(),
+                mimeType: input.photo.type,
+                byteSize: input.photo.size,
+              },
+            }
+          : {}),
       }
       const database = await openDatabase()
       const photoBytes = input.photo
@@ -197,6 +241,7 @@ export function createLittleHappinessRepository(
               bytes: photoBytes,
               type: input.photo.type,
               size: input.photo.size,
+              photoId: record.photo?.photoId,
             })
         }
         transaction.oncomplete = () => resolve()
@@ -208,28 +253,7 @@ export function createLittleHappinessRepository(
     },
 
     async update(stableId, input) {
-      const text = typeof input.text === 'string' ? input.text.trim() : ''
-      if (!text) {
-        throw new LittleHappinessValidationError('Le texte est obligatoire.')
-      }
-      if (text.length > 10_000) {
-        throw new LittleHappinessValidationError(
-          'Le texte ne peut pas dépasser 10 000 caractères.'
-        )
-      }
-
-      let title: string | undefined
-      if (input.title !== undefined) {
-        if (typeof input.title !== 'string') {
-          throw new LittleHappinessValidationError('Le titre doit être du texte.')
-        }
-        title = input.title.trim() || undefined
-        if (title && title.length > 120) {
-          throw new LittleHappinessValidationError(
-            'Le titre ne peut pas dépasser 120 caractères.'
-          )
-        }
-      }
+      const { text, title } = validateTextAndTitle(input)
       if (input.photo instanceof Blob) await validatePhoto(input.photo)
 
       const photoBytes =
@@ -257,6 +281,15 @@ export function createLittleHappinessRepository(
             updatedAtUtc: now().toISOString(),
           }
           if (!title) delete updated.title
+          if (input.photo instanceof Blob) {
+            updated.photo = {
+              photoId: existing.photo?.photoId ?? crypto.randomUUID(),
+              mimeType: input.photo.type,
+              byteSize: input.photo.size,
+            }
+          } else if (input.photo === null) {
+            delete updated.photo
+          }
           store.put(updated)
           if (input.photo instanceof Blob && photoBytes) {
             transaction
@@ -317,14 +350,20 @@ export function createLittleHappinessRepository(
         const transaction = database.transaction(STORE_NAME, 'readonly')
         const request = transaction.objectStore(STORE_NAME).getAll()
         request.onsuccess = () => {
-          resolve(
-            (request.result as LittleHappiness[]).sort(
+          try {
+            const records = request.result as LittleHappiness[]
+            records.forEach(validateStoredRecord)
+            resolve(
+              records.sort(
               (a, b) =>
                 b.localDate.localeCompare(a.localDate) ||
                 b.createdAtUtc.localeCompare(a.createdAtUtc) ||
                 a.stableId.localeCompare(b.stableId)
+              )
             )
-          )
+          } catch (error) {
+            reject(error)
+          }
         }
         request.onerror = () => reject(request.error)
       })
@@ -339,18 +378,81 @@ export function createLittleHappinessRepository(
           .index('localDate')
           .getAll(localDate)
         request.onsuccess = () => {
-          resolve(
-            (request.result as LittleHappiness[]).sort(
+          try {
+            const records = request.result as LittleHappiness[]
+            records.forEach(validateStoredRecord)
+            resolve(
+              records.sort(
               (a, b) =>
                 b.createdAtUtc.localeCompare(a.createdAtUtc) ||
                 a.stableId.localeCompare(b.stableId)
+              )
             )
-          )
+          } catch (error) {
+            reject(error)
+          }
         }
         request.onerror = () => reject(request.error)
       })
 
       return records
+    },
+
+    async replaceAll(records, photos) {
+      records.forEach(validateStoredRecord)
+      const ids = new Set<string>()
+      for (const record of records) {
+        if (ids.has(record.stableId)) {
+          throw new LittleHappinessValidationError(
+            'La restauration contient des identifiants dupliqués.'
+          )
+        }
+        ids.add(record.stableId)
+      }
+      const photoIds = new Set<string>()
+      const validatedPhotos: Array<{
+        stableId: string
+        bytes: ArrayBuffer
+        type: string
+        size: number
+      }> = []
+      for (const { stableId, blob } of photos) {
+        if (!ids.has(stableId)) {
+          throw new LittleHappinessValidationError(
+            'Une photo ne correspond à aucun petit bonheur.'
+          )
+        }
+        if (photoIds.has(stableId)) {
+          throw new LittleHappinessValidationError(
+            'La restauration contient des photos dupliquées.'
+          )
+        }
+        photoIds.add(stableId)
+        await validatePhoto(blob)
+        validatedPhotos.push({
+          stableId,
+          bytes: await blob.arrayBuffer(),
+          type: blob.type,
+          size: blob.size,
+        })
+      }
+
+      const database = await openDatabase()
+      await new Promise<void>((resolve, reject) => {
+        const transaction = database.transaction(
+          [STORE_NAME, PHOTO_STORE_NAME],
+          'readwrite'
+        )
+        const recordStore = transaction.objectStore(STORE_NAME)
+        const photoStore = transaction.objectStore(PHOTO_STORE_NAME)
+        recordStore.clear()
+        photoStore.clear()
+        for (const record of records) recordStore.put(record)
+        for (const photo of validatedPhotos) photoStore.put(photo)
+        transaction.oncomplete = () => resolve()
+        transaction.onerror = () => reject(transaction.error)
+        transaction.onabort = () => reject(transaction.error)
+      })
     },
   }
 }
