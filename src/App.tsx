@@ -30,7 +30,7 @@ function App({ repository = defaultRepository }: AppProps) {
   const [isLoading, setIsLoading] = useState(true)
   const [journalEntries, setJournalEntries] = useState<LittleHappiness[]>([])
   const [isJournalLoading, setIsJournalLoading] = useState(false)
-  const [journalDate, setJournalDate] = useState(localDate)
+  const [journalDate, setJournalDate] = useState('')
   const [selectedEntry, setSelectedEntry] = useState<LittleHappiness | null>(null)
   const [isEditing, setIsEditing] = useState(false)
   const [editTitle, setEditTitle] = useState('')
@@ -196,6 +196,18 @@ function App({ repository = defaultRepository }: AppProps) {
   const filteredJournalEntries = journalDate
     ? journalEntries.filter((entry) => entry.localDate === journalDate)
     : journalEntries
+  const journalGroups = filteredJournalEntries.reduce<Array<{
+    localDate: string
+    entries: LittleHappiness[]
+  }>>((groups, entry) => {
+    const existing = groups.find((group) => group.localDate === entry.localDate)
+    if (existing) {
+      existing.entries.push(entry)
+    } else {
+      groups.push({ localDate: entry.localDate, entries: [entry] })
+    }
+    return groups
+  }, [])
 
   return (
     <div className="app-shell">
@@ -314,21 +326,27 @@ function App({ repository = defaultRepository }: AppProps) {
               </div>
             )}
             {!isJournalLoading && filteredJournalEntries.length > 0 && (
-              <ul className="journal-list">
-                {filteredJournalEntries.map((entry) => (
-                  <li key={entry.stableId}>
-                    <button
-                      type="button"
-                      className="journal-entry"
-                      onClick={() => openJournalEntry(entry)}
-                    >
-                      <time dateTime={entry.localDate}>{entry.localDate}</time>
-                      {entry.title && <strong>{entry.title}</strong>}
-                      <span>{entry.text}</span>
-                    </button>
-                  </li>
+              <div className="journal-groups">
+                {journalGroups.map((group) => (
+                  <section key={group.localDate} className="journal-group">
+                    <h2>{group.localDate}</h2>
+                    <ul className="journal-list">
+                      {group.entries.map((entry) => (
+                        <li key={entry.stableId}>
+                          <button
+                            type="button"
+                            className="journal-entry"
+                            onClick={() => openJournalEntry(entry)}
+                          >
+                            {entry.title && <strong>{entry.title}</strong>}
+                            <span>{entry.text}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
                 ))}
-              </ul>
+              </div>
             )}
 
             {selectedEntry && (

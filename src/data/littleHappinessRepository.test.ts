@@ -94,4 +94,18 @@ describe('repository des petits bonheurs', () => {
 
     await expect(repository.listByLocalDate('2026-12-08')).resolves.toEqual([])
   })
+
+  it('retire le titre quand une modification laisse le titre vide', async () => {
+    const repository = createLittleHappinessRepository({ databaseName })
+    const created = await repository.create({
+      text: 'Avec titre',
+      title: 'Titre temporaire',
+    })
+
+    const updated = await repository.update(created.stableId, {
+      text: 'Sans titre',
+    })
+
+    expect(updated).not.toHaveProperty('title')
+  })
 })

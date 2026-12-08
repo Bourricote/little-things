@@ -156,6 +156,21 @@
   min-height: 260px;
 }
 
+.journal-groups {
+  display: grid;
+  gap: 18px;
+}
+
+.journal-group {
+  display: grid;
+  gap: 8px;
+}
+
+.journal-group h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
 .journal-list {
   display: grid;
   gap: 10px;
