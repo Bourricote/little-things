@@ -74,6 +74,51 @@ export class LittleHappinessValidationError extends Error {
   }
 }
 
+export class LittleHappinessStorageError extends Error {
+  code: 'QUOTA_EXCEEDED' | 'STORAGE_UNAVAILABLE' | 'STORAGE_FAILED'
+  cause: unknown
+
+  constructor(
+    message: string,
+    code: 'QUOTA_EXCEEDED' | 'STORAGE_UNAVAILABLE' | 'STORAGE_FAILED',
+    cause: unknown
+  ) {
+    super(message)
+    this.name = 'LittleHappinessStorageError'
+    this.code = code
+    this.cause = cause
+  }
+}
+
+function normalizeStorageError(error: unknown): unknown {
+  if (error instanceof LittleHappinessStorageError) return error
+  if (
+    error instanceof DOMException &&
+    (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED')
+  ) {
+    return new LittleHappinessStorageError(
+      'Le stockage local est saturé. Supprime des données ou exporte tes petits bonheurs.',
+      'QUOTA_EXCEEDED',
+      error
+    )
+  }
+  if (error instanceof DOMException) {
+    return new LittleHappinessStorageError(
+      'Le stockage local est momentanément indisponible.',
+      'STORAGE_UNAVAILABLE',
+      error
+    )
+  }
+  if (error instanceof Error) {
+    return new LittleHappinessStorageError(
+      'Impossible d’enregistrer les données locales.',
+      'STORAGE_FAILED',
+      error
+    )
+  }
+  return error
+}
+
 function validateTextAndTitle(input: NewLittleHappiness) {
   const text = typeof input.text === 'string' ? input.text.trim() : ''
   if (!text) {
@@ -203,13 +248,29 @@ export function createLittleHappinessRepository(
             keyPath: 'stableId',
           })
         }
+        if (request.transaction && request.result.objectStoreNames.contains(STORE_NAME)) {
+          const store = request.transaction.objectStore(STORE_NAME)
+          const getAllRequest = store.getAll()
+          getAllRequest.onsuccess = () => {
+            for (const record of getAllRequest.result as LittleHappiness[]) {
+              if (record.schemaVersion !== DATABASE_VERSION) {
+                store.put({ ...record, schemaVersion: DATABASE_VERSION })
+              }
+            }
+          }
+        }
       }
       request.onsuccess = () => {
         request.result.onversionchange = () => request.result.close()
         resolve(request.result)
       }
-      request.onerror = () => reject(request.error)
-      request.onblocked = () => reject(new Error('IndexedDB opening was blocked'))
+      request.onerror = () => reject(normalizeStorageError(request.error))
+      request.onblocked = () =>
+        reject(new LittleHappinessStorageError(
+          'Le stockage local est déjà utilisé par une autre fenêtre.',
+          'STORAGE_UNAVAILABLE',
+          new Error('IndexedDB opening was blocked')
+        ))
     })
 
     return databasePromise
@@ -263,8 +324,10 @@ export function createLittleHappinessRepository(
             })
         }
         transaction.oncomplete = () => resolve()
-        transaction.onerror = () => reject(transaction.error)
-        transaction.onabort = () => reject(transaction.error)
+        transaction.onerror = () => reject(normalizeStorageError(transaction.error))
+        transaction.onabort = () => reject(normalizeStorageError(transaction.error))
+      }).catch((error) => {
+        throw normalizeStorageError(error)
       })
 
       return record
@@ -323,8 +386,8 @@ export function createLittleHappinessRepository(
           }
           transaction.oncomplete = () => resolve(updated)
         }
-        transaction.onerror = () => reject(transaction.error)
-        transaction.onabort = () => reject(transaction.error)
+        transaction.onerror = () => reject(normalizeStorageError(transaction.error))
+        transaction.onabort = () => reject(normalizeStorageError(transaction.error))
       })
     },
 
@@ -338,8 +401,8 @@ export function createLittleHappinessRepository(
         transaction.objectStore(STORE_NAME).delete(stableId)
         transaction.objectStore(PHOTO_STORE_NAME).delete(stableId)
         transaction.oncomplete = () => resolve()
-        transaction.onerror = () => reject(transaction.error)
-        transaction.onabort = () => reject(transaction.error)
+        transaction.onerror = () => reject(normalizeStorageError(transaction.error))
+        transaction.onabort = () => reject(normalizeStorageError(transaction.error))
       })
     },
 
@@ -358,7 +421,7 @@ export function createLittleHappinessRepository(
           }
           resolve(new Blob([record.bytes], { type: record.type }))
         }
-        request.onerror = () => reject(request.error)
+        request.onerror = () => reject(normalizeStorageError(request.error))
       })
     },
 
@@ -383,7 +446,7 @@ export function createLittleHappinessRepository(
             reject(error)
           }
         }
-        request.onerror = () => reject(request.error)
+        request.onerror = () => reject(normalizeStorageError(request.error))
       })
     },
 
@@ -410,7 +473,7 @@ export function createLittleHappinessRepository(
             reject(error)
           }
         }
-        request.onerror = () => reject(request.error)
+        request.onerror = () => reject(normalizeStorageError(request.error))
       })
 
       return records
@@ -468,8 +531,8 @@ export function createLittleHappinessRepository(
         for (const record of records) recordStore.put(record)
         for (const photo of validatedPhotos) photoStore.put(photo)
         transaction.oncomplete = () => resolve()
-        transaction.onerror = () => reject(transaction.error)
-        transaction.onabort = () => reject(transaction.error)
+        transaction.onerror = () => reject(normalizeStorageError(transaction.error))
+        transaction.onabort = () => reject(normalizeStorageError(transaction.error))
       })
     },
   }

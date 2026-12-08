@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createLittleHappinessRepository,
   LittleHappinessValidationError,
@@ -243,5 +243,19 @@ describe('repository des petits bonheurs', () => {
     await expect(repository.listAll()).resolves.toEqual([
       expect.objectContaining({ text: 'Ancienne donnée conservée' }),
     ])
+  })
+
+  it('normalise une erreur de quota en erreur utilisateur explicite', async () => {
+    const repository = createLittleHappinessRepository({ databaseName })
+    vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+      throw new DOMException('quota exceeded', 'QuotaExceededError')
+    })
+
+    await expect(
+      repository.create({ text: 'Stockage saturé' })
+    ).rejects.toMatchObject({
+      code: 'QUOTA_EXCEEDED',
+      cause: expect.any(DOMException),
+    })
   })
 })

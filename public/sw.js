@@ -41,10 +41,6 @@ self.addEventListener('fetch', (event) => {
       if (cached) return cached
 
       return fetch(event.request).then((response) => {
-        if (response.ok) {
-          const copy = response.clone()
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy))
-        }
         return response
       }).catch(() => {
         if (event.request.mode === 'navigate') {
@@ -52,6 +48,22 @@ self.addEventListener('fetch', (event) => {
         }
         return Response.error()
       })
+    })
+  )
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ('focus' in client) {
+          return client.focus().then(() => {
+            if ('navigate' in client) return client.navigate('/#rappel')
+          })
+        }
+      }
+      return self.clients.openWindow('/#rappel')
     })
   )
 })

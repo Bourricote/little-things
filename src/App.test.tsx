@@ -49,6 +49,7 @@ describe('Little things PWA shell', () => {
   })
 
   it('permet d’ajouter un petit bonheur sans titre à la date du jour', async () => {
+    const getPhoto = vi.spyOn(repository, 'getPhoto').mockResolvedValue(undefined)
     render(<App repository={repository} />)
 
     fireEvent.click(
@@ -71,6 +72,10 @@ describe('Little things PWA shell', () => {
     expect(await screen.findByRole('article')).toHaveTextContent(
       'Un café partagé avec une amie'
     )
+    await vi.waitFor(() => expect(getPhoto).toHaveBeenCalled())
+    expect(
+      screen.queryByRole('img', { name: 'Photo indisponible' })
+    ).not.toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: 'Ton petit bonheur' })).not.toBeInTheDocument()
   })
 
@@ -117,6 +122,16 @@ describe('Little things PWA shell', () => {
     expect(screen.queryByRole('img', { name: 'Aperçu de la photo' })).not.toBeInTheDocument()
   })
 
+  it('laisse choisir une photo depuis la galerie ou l’appareil photo', async () => {
+    render(<App repository={repository} />)
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Ajouter un petit bonheur' })
+    )
+
+    expect(screen.getByLabelText('Photo (facultatif)')).not.toHaveAttribute('capture')
+  })
+
   it('refuse une photo de plus de 10 Mo', async () => {
     render(<App repository={repository} />)
 
@@ -150,6 +165,42 @@ describe('Little things PWA shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Journal' }))
 
     expect(await screen.findByText('Un souvenir visible dans le Journal')).toBeInTheDocument()
+  })
+
+  it('filtre les petits bonheurs du Journal par mois', async () => {
+    await repository.create({ text: 'Souvenir de décembre' })
+    await repository.replaceAll(
+      [
+        {
+          stableId: '11111111-1111-4111-8111-111111111111',
+          text: 'Souvenir de novembre',
+          localDate: '2026-11-03',
+          occurredAtUtc: '2026-11-03T12:00:00.000Z',
+          createdAtUtc: '2026-11-03T12:00:00.000Z',
+          updatedAtUtc: '2026-11-03T12:00:00.000Z',
+          schemaVersion: 2,
+        },
+        {
+          stableId: '22222222-2222-4222-8222-222222222222',
+          text: 'Souvenir de décembre',
+          localDate: '2026-12-03',
+          occurredAtUtc: '2026-12-03T12:00:00.000Z',
+          createdAtUtc: '2026-12-03T12:00:00.000Z',
+          updatedAtUtc: '2026-12-03T12:00:00.000Z',
+          schemaVersion: 2,
+        },
+      ],
+      []
+    )
+    render(<App repository={repository} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Journal' }))
+    fireEvent.change(await screen.findByLabelText('Filtrer par mois'), {
+      target: { value: '2026-12' },
+    })
+
+    expect(await screen.findByText('Souvenir de décembre')).toBeInTheDocument()
+    expect(screen.queryByText('Souvenir de novembre')).not.toBeInTheDocument()
   })
 
   it('filtre les petits bonheurs pendant la saisie de la recherche', async () => {
@@ -315,6 +366,23 @@ describe('Little things PWA shell', () => {
     expect(localStorage.getItem('little-things-reminder-time')).toBe('21:15')
   })
 
+  it('demande l’autorisation des notifications locales', async () => {
+    const requestPermission = vi.fn().mockResolvedValue('granted')
+    Object.defineProperty(window, 'Notification', {
+      configurable: true,
+      value: Object.assign(
+        function Notification() {},
+        { requestPermission, permission: 'default' }
+      ),
+    })
+    render(<App repository={repository} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Réglages' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Autoriser les notifications' }))
+
+    await vi.waitFor(() => expect(requestPermission).toHaveBeenCalled())
+  })
+
   it('prévalide une archive avec une photo manquante et annonce son placeholder', async () => {
     const zip = new JSZip()
     const record = {
@@ -354,6 +422,48 @@ describe('Little things PWA shell', () => {
 
     expect(await screen.findByRole('status')).toHaveTextContent(
       '1 photo(s) en placeholder'
+    )
+  })
+
+  it('rejette une photo manquante qui ne correspond à aucun petit bonheur', async () => {
+    const zip = new JSZip()
+    const record = {
+      stableId: '11111111-1111-4111-8111-111111111111',
+      text: 'Souvenir sans photo référencée',
+      localDate: '2026-12-08',
+      occurredAtUtc: '2026-12-08T12:00:00.000Z',
+      createdAtUtc: '2026-12-08T12:00:00.000Z',
+      updatedAtUtc: '2026-12-08T12:00:00.000Z',
+      schemaVersion: 2,
+    }
+    zip.file('manifest.json', JSON.stringify({
+      formatVersion: 1,
+      appId: 'little-things',
+      exportedAtUtc: '2026-12-08T12:00:00.000Z',
+      dataSchemaVersion: 2,
+      littleHappinessCount: 1,
+      photoCount: 0,
+      photos: [],
+      missingPhotos: [{
+        photoId: '22222222-2222-4222-8222-222222222222',
+        mimeType: 'image/png',
+        byteSize: 8,
+      }],
+    }))
+    zip.file('data/little-things.json', JSON.stringify([record], null, 2))
+    const archive = await zip.generateAsync({ type: 'blob' })
+    const archiveFile = new File([archive], 'little-things.zip', {
+      type: 'application/zip',
+    })
+    render(<App repository={repository} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Réglages' }))
+    fireEvent.change(screen.getByLabelText('Restaurer une archive ZIP'), {
+      target: { files: [archiveFile] },
+    })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Les photos manquantes de l’archive sont incohérentes.'
     )
   })
 

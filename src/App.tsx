@@ -5,6 +5,7 @@ import {
   createLittleHappinessRepository,
   getLocalDate,
   LittleHappinessValidationError,
+  LittleHappinessStorageError,
   type LittleHappiness,
   type LittleHappinessRepository,
 } from './data/littleHappinessRepository'
@@ -78,6 +79,29 @@ function EntryPhoto({
   )
 }
 
+async function isReadablePhotoBlob(photo: Blob) {
+  const bytes = new Uint8Array(await photo.slice(0, 12).arrayBuffer())
+  if (photo.type === 'image/png') {
+    return bytes.length >= 8 &&
+      bytes[0] === 0x89 && bytes[1] === 0x50 &&
+      bytes[2] === 0x4e && bytes[3] === 0x47 &&
+      bytes[4] === 0x0d && bytes[5] === 0x0a &&
+      bytes[6] === 0x1a && bytes[7] === 0x0a
+  }
+  if (photo.type === 'image/jpeg') {
+    return bytes.length >= 3 &&
+      bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+  }
+  if (photo.type === 'image/webp') {
+    return bytes.length >= 12 &&
+      bytes[0] === 0x52 && bytes[1] === 0x49 &&
+      bytes[2] === 0x46 && bytes[3] === 0x46 &&
+      bytes[8] === 0x57 && bytes[9] === 0x45 &&
+      bytes[10] === 0x42 && bytes[11] === 0x50
+  }
+  return false
+}
+
 const destinations: Array<{ label: View; icon: string }> = [
   { label: 'Aujourd’hui', icon: '☀' },
   { label: 'Journal', icon: '▦' },
@@ -95,6 +119,7 @@ function App({ repository = defaultRepository }: AppProps) {
   const [journalEntries, setJournalEntries] = useState<LittleHappiness[]>([])
   const [isJournalLoading, setIsJournalLoading] = useState(false)
   const [journalDate, setJournalDate] = useState('')
+  const [journalMonth, setJournalMonth] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [searchEntries, setSearchEntries] = useState<LittleHappiness[]>([])
   const [isSearchLoading, setIsSearchLoading] = useState(false)
@@ -254,6 +279,38 @@ function App({ repository = defaultRepository }: AppProps) {
   }, [localDate, reminderTime, repository])
 
   useEffect(() => {
+    if (
+      !('Notification' in window) ||
+      window.Notification.permission !== 'granted'
+    ) return
+
+    const [hour, minute] = reminderTime.split(':').map(Number)
+    const target = new Date()
+    target.setHours(hour, minute, 0, 0)
+    const delay = target.getTime() - Date.now()
+    if (delay <= 0) return
+
+    const scheduledDate = localStorage.getItem(
+      'little-things-reminder-notification-date'
+    )
+    if (scheduledDate === localDate) return
+
+    localStorage.setItem(
+      'little-things-reminder-notification-date',
+      localDate
+    )
+    const timeout = window.setTimeout(() => {
+      if (getLocalDate(new Date()) !== localDate) return
+      new window.Notification('Rappel du soir', {
+        body: 'Prends un moment pour noter un petit bonheur.',
+        tag: `little-things-reminder-${localDate}`,
+      })
+    }, delay)
+
+    return () => window.clearTimeout(timeout)
+  }, [localDate, reminderTime])
+
+  useEffect(() => {
     if (activeView !== 'Journal') return
 
     let isCurrent = true
@@ -325,7 +382,9 @@ function App({ repository = defaultRepository }: AppProps) {
       setError(
         saveError instanceof LittleHappinessValidationError
           ? saveError.message
-          : 'Impossible d’enregistrer ce petit bonheur. Réessaie.'
+          : saveError instanceof LittleHappinessStorageError
+            ? saveError.message
+            : 'Impossible d’enregistrer ce petit bonheur. Réessaie.'
       )
     } finally {
       setIsSaving(false)
@@ -453,7 +512,9 @@ function App({ repository = defaultRepository }: AppProps) {
       setError(
         saveError instanceof LittleHappinessValidationError
           ? saveError.message
-          : 'Impossible de modifier ce petit bonheur.'
+          : saveError instanceof LittleHappinessStorageError
+            ? saveError.message
+            : 'Impossible de modifier ce petit bonheur.'
       )
     } finally {
       setIsSaving(false)
@@ -510,7 +571,9 @@ function App({ repository = defaultRepository }: AppProps) {
       for (const [index, record] of records.entries()) {
         if (!record.photo) continue
         const photo = await repository.getPhoto(record.stableId)
-        if (!photo) {
+        if (!photo || photo.type !== record.photo.mimeType ||
+            photo.size !== record.photo.byteSize ||
+            !(await isReadablePhotoBlob(photo))) {
           unreadableCount += 1
           missingPhotoManifest.push({
             photoId: record.photo.photoId,
@@ -615,7 +678,7 @@ function App({ repository = defaultRepository }: AppProps) {
       if (
         manifest.formatVersion !== 1 ||
         manifest.appId !== 'little-things' ||
-        manifest.dataSchemaVersion !== 2 ||
+        ![1, 2].includes(manifest.dataSchemaVersion) ||
         typeof manifest.exportedAtUtc !== 'string' ||
         Number.isNaN(Date.parse(manifest.exportedAtUtc)) ||
         !Array.isArray(manifest.photos) ||
@@ -649,7 +712,7 @@ function App({ repository = defaultRepository }: AppProps) {
           typeof record.occurredAtUtc !== 'string' ||
           typeof record.createdAtUtc !== 'string' ||
           typeof record.updatedAtUtc !== 'string' ||
-          record.schemaVersion !== 2 ||
+          ![1, 2].includes(record.schemaVersion) ||
           (record.title !== undefined &&
             (typeof record.title !== 'string' || record.title.length > 120)) ||
           !/^\d{4}-\d{2}-\d{2}$/.test(record.localDate) ||
@@ -658,6 +721,9 @@ function App({ repository = defaultRepository }: AppProps) {
           Number.isNaN(Date.parse(record.updatedAtUtc))
         ) {
           throw new Error('Une donnée de l’archive est invalide.')
+        }
+        if (record.schemaVersion === 1) {
+          record.schemaVersion = 2
         }
       }
       for (const photo of manifest.photos) {
@@ -725,7 +791,10 @@ function App({ repository = defaultRepository }: AppProps) {
           missingPhoto.byteSize < 0 ||
           missingPhoto.byteSize > 10 * 1024 * 1024 ||
           photoIds.has(missingPhoto.photoId) ||
-          missingPhotoIds.has(missingPhoto.photoId)
+          missingPhotoIds.has(missingPhoto.photoId) ||
+          !records.some((record) =>
+            record.photo?.photoId === missingPhoto.photoId
+          )
         ) {
           throw new Error('Les photos manquantes de l’archive sont incohérentes.')
         }
@@ -853,9 +922,11 @@ function App({ repository = defaultRepository }: AppProps) {
     }
   }
 
-  const filteredJournalEntries = journalDate
-    ? journalEntries.filter((entry) => entry.localDate === journalDate)
-    : journalEntries
+  const filteredJournalEntries = journalEntries.filter((entry) =>
+    journalDate
+      ? entry.localDate === journalDate
+      : !journalMonth || entry.localDate.startsWith(journalMonth)
+  )
   const journalGroups = filteredJournalEntries.reduce<Array<{
     localDate: string
     entries: LittleHappiness[]
@@ -1026,6 +1097,18 @@ function App({ repository = defaultRepository }: AppProps) {
         {activeView === 'Journal' && (
           <section className="journal-panel" aria-label="Journal des petits bonheurs">
             <div className="journal-filter">
+              <label htmlFor="journal-month">Filtrer par mois</label>
+              <input
+                id="journal-month"
+                type="month"
+                value={journalMonth}
+                onChange={(event) => {
+                  setJournalMonth(event.target.value)
+                  setJournalDate('')
+                  setSelectedEntry(null)
+                  setIsEditing(false)
+                }}
+              />
               <label htmlFor="journal-date">Filtrer par date</label>
               <input
                 id="journal-date"
@@ -1033,6 +1116,7 @@ function App({ repository = defaultRepository }: AppProps) {
                 value={journalDate}
                 onChange={(event) => {
                   setJournalDate(event.target.value)
+                  setJournalMonth('')
                   setSelectedEntry(null)
                   setIsEditing(false)
                 }}

@@ -31,6 +31,6 @@ describe('PWA assets', () => {
     expect(serviceWorker).toContain("['/', '/manifest.webmanifest', '/icon.svg']")
     expect(serviceWorker).toContain("indexHtml.matchAll")
     expect(serviceWorker).toContain("cache.addAll(assetUrls)")
-    expect(serviceWorker).toContain("cache.put(event.request, copy)")
+    expect(serviceWorker).not.toContain("cache.put(event.request")
   })
 })
