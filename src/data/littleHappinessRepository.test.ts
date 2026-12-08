@@ -97,7 +97,10 @@ describe('repository des petits bonheurs', () => {
 
   it('stocke une photo séparément et la supprime avec le petit bonheur', async () => {
     const repository = createLittleHappinessRepository({ databaseName })
-    const photo = new Blob(['photo png'], { type: 'image/png' })
+    const photo = new Blob(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
+      { type: 'image/png' }
+    )
     const created = await repository.create({
       text: 'Un moment accompagné',
       photo,
@@ -106,7 +109,7 @@ describe('repository des petits bonheurs', () => {
     const storedPhoto = await repository.getPhoto(created.stableId)
     expect(storedPhoto).toBeDefined()
     expect(storedPhoto?.type).toBe('image/png')
-    expect(storedPhoto?.size).toBe(9)
+    expect(storedPhoto?.size).toBe(8)
 
     await repository.remove(created.stableId)
     await expect(repository.getPhoto(created.stableId)).resolves.toBeUndefined()
@@ -116,23 +119,39 @@ describe('repository des petits bonheurs', () => {
     const repository = createLittleHappinessRepository({ databaseName })
     const created = await repository.create({
       text: 'Une photo peut changer',
-      photo: new Blob(['ancienne'], { type: 'image/jpeg' }),
+      photo: new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], {
+        type: 'image/jpeg',
+      }),
     })
 
     await repository.update(created.stableId, {
       text: created.text,
-      photo: new Blob(['nouvelle'], { type: 'image/webp' }),
+      photo: new Blob(
+        [new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])],
+        { type: 'image/webp' }
+      ),
     })
 
     const replacement = await repository.getPhoto(created.stableId)
     expect(replacement?.type).toBe('image/webp')
-    expect(replacement?.size).toBe(8)
+    expect(replacement?.size).toBe(12)
 
     await repository.update(created.stableId, {
       text: created.text,
       photo: null,
     })
     await expect(repository.getPhoto(created.stableId)).resolves.toBeUndefined()
+  })
+
+  it('refuse un fichier nommé comme une image dont le contenu est illisible', async () => {
+    const repository = createLittleHappinessRepository({ databaseName })
+
+    await expect(
+      repository.create({
+        text: 'Photo trompeuse',
+        photo: new Blob(['ceci est du texte'], { type: 'image/png' }),
+      })
+    ).rejects.toThrow('Cette image est illisible ou son format est incorrect.')
   })
 
   it('retire le titre quand une modification laisse le titre vide', async () => {

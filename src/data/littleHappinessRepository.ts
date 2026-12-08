@@ -43,6 +43,59 @@ export class LittleHappinessValidationError extends Error {
   }
 }
 
+async function validatePhoto(photo: Blob) {
+  if (!(photo instanceof Blob)) {
+    throw new LittleHappinessValidationError('La photo doit être un fichier.')
+  }
+  if (!ACCEPTED_PHOTO_TYPES.has(photo.type)) {
+    throw new LittleHappinessValidationError(
+      'Choisis une photo au format JPEG, PNG ou WebP.'
+    )
+  }
+  if (photo.size > MAX_PHOTO_SIZE) {
+    throw new LittleHappinessValidationError(
+      'La photo ne peut pas dépasser 10 Mo.'
+    )
+  }
+
+  const bytes = new Uint8Array(await photo.slice(0, 12).arrayBuffer())
+  const isPng =
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  const isJpeg =
+    bytes.length >= 3 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff
+  const isWebp =
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+
+  if (
+    (photo.type === 'image/png' && !isPng) ||
+    (photo.type === 'image/jpeg' && !isJpeg) ||
+    (photo.type === 'image/webp' && !isWebp)
+  ) {
+    throw new LittleHappinessValidationError(
+      'Cette image est illisible ou son format est incorrect.'
+    )
+  }
+}
+
 export function getLocalDate(date: Date): string {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -112,21 +165,7 @@ export function createLittleHappinessRepository(
           )
         }
       }
-      if (input.photo !== undefined && input.photo !== null) {
-        if (!(input.photo instanceof Blob)) {
-          throw new LittleHappinessValidationError('La photo doit être un fichier.')
-        }
-        if (!ACCEPTED_PHOTO_TYPES.has(input.photo.type)) {
-          throw new LittleHappinessValidationError(
-            'Choisis une photo au format JPEG, PNG ou WebP.'
-          )
-        }
-        if (input.photo.size > MAX_PHOTO_SIZE) {
-          throw new LittleHappinessValidationError(
-            'La photo ne peut pas dépasser 10 Mo.'
-          )
-        }
-      }
+      if (input.photo instanceof Blob) await validatePhoto(input.photo)
 
       const timestamp = now().toISOString()
       const record: LittleHappiness = {
@@ -191,21 +230,7 @@ export function createLittleHappinessRepository(
           )
         }
       }
-      if (input.photo !== undefined && input.photo !== null) {
-        if (!(input.photo instanceof Blob)) {
-          throw new LittleHappinessValidationError('La photo doit être un fichier.')
-        }
-        if (!ACCEPTED_PHOTO_TYPES.has(input.photo.type)) {
-          throw new LittleHappinessValidationError(
-            'Choisis une photo au format JPEG, PNG ou WebP.'
-          )
-        }
-        if (input.photo.size > MAX_PHOTO_SIZE) {
-          throw new LittleHappinessValidationError(
-            'La photo ne peut pas dépasser 10 Mo.'
-          )
-        }
-      }
+      if (input.photo instanceof Blob) await validatePhoto(input.photo)
 
       const photoBytes =
         input.photo instanceof Blob ? await input.photo.arrayBuffer() : undefined

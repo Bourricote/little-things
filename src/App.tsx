@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import './App.css'
 import {
   createLittleHappinessRepository,
@@ -102,6 +102,7 @@ function App({ repository = defaultRepository }: AppProps) {
   const [photoFile, setPhotoFile] = useState<File | null>(null)
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null)
   const [removeCurrentPhoto, setRemoveCurrentPhoto] = useState(false)
+  const selectedEntryId = useRef<string | null>(null)
 
   useEffect(() => {
     if ('serviceWorker' in navigator) {
@@ -170,6 +171,9 @@ function App({ repository = defaultRepository }: AppProps) {
       setText('')
       setTitle('')
       setPhotoFile(null)
+      if (photoPreviewUrl && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(photoPreviewUrl)
+      }
       setPhotoPreviewUrl(null)
       setIsAddFormOpen(false)
     } catch (saveError) {
@@ -232,6 +236,7 @@ function App({ repository = defaultRepository }: AppProps) {
 
   function cancelEditing() {
     setIsEditing(false)
+    selectedEntryId.current = null
     setPhotoFile(null)
     setRemoveCurrentPhoto(false)
     if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl)
@@ -239,11 +244,13 @@ function App({ repository = defaultRepository }: AppProps) {
   }
 
   function openJournalEntry(entry: LittleHappiness) {
+    selectedEntryId.current = entry.stableId
     setSelectedEntry(entry)
     setIsEditing(false)
   }
 
   function startEditing(entry: LittleHappiness) {
+    selectedEntryId.current = entry.stableId
     setSelectedEntry(entry)
     setEditTitle(entry.title ?? '')
     setEditText(entry.text)
@@ -252,7 +259,11 @@ function App({ repository = defaultRepository }: AppProps) {
     if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl)
     setPhotoPreviewUrl(null)
     void repository.getPhoto(entry.stableId).then((photo) => {
-      if (photo && typeof URL.createObjectURL === 'function') {
+      if (
+        selectedEntryId.current === entry.stableId &&
+        photo &&
+        typeof URL.createObjectURL === 'function'
+      ) {
         setPhotoPreviewUrl(URL.createObjectURL(photo))
       }
     })
@@ -286,6 +297,12 @@ function App({ repository = defaultRepository }: AppProps) {
         )
       )
       setSelectedEntry(updated)
+      if (photoPreviewUrl && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(photoPreviewUrl)
+      }
+      setPhotoPreviewUrl(null)
+      setPhotoFile(null)
+      setRemoveCurrentPhoto(false)
       setIsEditing(false)
     } catch (saveError) {
       setError(
@@ -312,6 +329,7 @@ function App({ repository = defaultRepository }: AppProps) {
         entries.filter((candidate) => candidate.stableId !== entry.stableId)
       )
       setSelectedEntry(null)
+      selectedEntryId.current = null
       setIsEditing(false)
     } catch {
       setError('Impossible de supprimer ce petit bonheur.')
