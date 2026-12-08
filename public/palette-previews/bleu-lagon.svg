@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="430" height="930" viewBox="0 0 430 930" role="img" aria-labelledby="title description">
+  <title id="title">Aperçu Little things — Bleu lagon</title>
+  <desc id="description">Maquette mobile de la page d’accueil dans des tons bleu lagon, bleu profond et ambre.</desc>
+  <defs>
+    <clipPath id="screen"><rect x="18" y="58" width="394" height="850" rx="38"/></clipPath>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#2B4147" flood-opacity=".12"/></filter>
+  </defs>
+  <rect width="430" height="930" fill="#E9F0F1"/>
+  <text x="215" y="34" fill="#607179" font-family="system-ui, sans-serif" font-size="12" font-weight="700" letter-spacing="2" text-anchor="middle">APERÇU · BLEU LAGON</text>
+  <rect x="18" y="58" width="394" height="850" rx="38" fill="#F1F7F8" filter="url(#shadow)"/>
+  <g clip-path="url(#screen)" font-family="system-ui, -apple-system, sans-serif">
+    <rect x="18" y="58" width="394" height="850" fill="#F1F7F8"/>
+    <text x="42" y="83" fill="#243238" font-size="11" font-weight="650">9:41</text>
+    <circle cx="370" cy="78" r="3" fill="#243238"/><circle cx="380" cy="78" r="3" fill="#243238"/>
+    <rect x="388" y="73" width="12" height="10" rx="2" fill="none" stroke="#243238" stroke-width="1.5"/>
+    <rect x="390" y="75" width="8" height="6" rx="1" fill="#243238"/>
+    <rect x="18" y="96" width="394" height="64" fill="#FCFEFE"/>
+    <rect x="38" y="109" width="38" height="38" rx="12" fill="#286477"/>
+    <circle cx="57" cy="128" r="10" fill="#E5A45D"/><circle cx="57" cy="128" r="4.5" fill="#F8FCFC"/>
+    <text x="88" y="134" fill="#243238" font-size="16" font-weight="700">Little things</text>
+    <line x1="18" y1="160" x2="412" y2="160" stroke="#D8E5E8"/>
+    <text x="38" y="207" fill="#243238" font-size="29" font-weight="750">Aujourd’hui</text>
+    <text x="40" y="230" fill="#67767A" font-size="12">Mardi 8 décembre</text>
+    <rect x="34" y="251" width="362" height="148" rx="22" fill="#E7F1F3" stroke="#D2E2E5"/>
+    <circle cx="62" cy="281" r="10" fill="#E5A45D"/>
+    <path d="M62 275v6l4 3" fill="none" stroke="#286477" stroke-width="1.6" stroke-linecap="round"/>
+    <text x="82" y="286" fill="#286477" font-size="16" font-weight="700">Ton rappel du soir</text>
+    <line x1="52" y1="302" x2="378" y2="302" stroke="#D0E0E3"/>
+    <circle cx="59" cy="326" r="3" fill="#286477"/>
+    <text x="72" y="331" fill="#243238" font-size="13">Un café partagé avec une amie</text>
+    <circle cx="59" cy="354" r="3" fill="#286477"/>
+    <text x="72" y="359" fill="#243238" font-size="13">Une promenade au soleil</text>
+    <text x="38" y="444" fill="#243238" font-size="19" font-weight="700">Petits bonheurs du jour</text>
+    <rect x="34" y="461" width="362" height="48" rx="14" fill="#286477"/>
+    <text x="215" y="491" fill="#FFFFFF" font-size="14" font-weight="700" text-anchor="middle">＋  Ajouter un petit bonheur</text>
+    <rect x="34" y="527" width="362" height="76" rx="16" fill="#FFFFFF" stroke="#D8E5E8"/>
+    <circle cx="61" cy="565" r="14" fill="#E7F1F3"/><path d="M61 557v16m-8-8h16" stroke="#286477" stroke-width="1.8" stroke-linecap="round"/>
+    <text x="88" y="560" fill="#243238" font-size="14" font-weight="650">Un petit rayon de soleil</text>
+    <text x="88" y="582" fill="#67767A" font-size="12">Une pause douce dans la journée</text>
+    <rect x="34" y="615" width="362" height="76" rx="16" fill="#FFFFFF" stroke="#D8E5E8"/>
+    <circle cx="61" cy="653" r="14" fill="#E7F1F3"/><path d="M61 645v16m-8-8h16" stroke="#286477" stroke-width="1.8" stroke-linecap="round"/>
+    <text x="88" y="648" fill="#243238" font-size="14" font-weight="650">Un message qui fait plaisir</text>
+    <text x="88" y="670" fill="#67767A" font-size="12">Quelques mots d’une amie chère</text>
+    <rect x="18" y="816" width="394" height="92" fill="#FCFEFE"/>
+    <line x1="18" y1="816" x2="412" y2="816" stroke="#D8E5E8"/>
+    <g text-anchor="middle" font-size="10" font-weight="600">
+      <circle cx="66" cy="841" r="8" fill="#286477"/><text x="66" y="872" fill="#286477">Aujourd’hui</text>
+      <rect x="156" y="834" width="16" height="14" rx="3" fill="none" stroke="#8A999C" stroke-width="1.5"/><text x="164" y="872" fill="#67767A">Journal</text>
+      <circle cx="263" cy="841" r="7" fill="none" stroke="#8A999C" stroke-width="1.5"/><text x="263" y="872" fill="#67767A">Recherche</text>
+      <path d="M352 846l8-10 8 10v9h-16z" fill="none" stroke="#8A999C" stroke-width="1.5"/><text x="360" y="872" fill="#67767A">Réglages</text>
+    </g>
+  </g>
+  <rect x="18" y="58" width="394" height="850" rx="38" fill="none" stroke="#D8E5E8"/>
+</svg>

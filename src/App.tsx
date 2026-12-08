@@ -18,10 +18,12 @@ type AppProps = {
 function EntryPhoto({
   repository,
   stableId,
+  hasPhoto,
   className,
 }: {
   repository: LittleHappinessRepository
   stableId: string
+  hasPhoto: boolean
   className: string
 }) {
   const [photoUrl, setPhotoUrl] = useState<string | null>(null)
@@ -55,6 +57,8 @@ function EntryPhoto({
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
   }, [repository, stableId])
+
+  if (!hasPhoto) return null
 
   if (!photoUrl || isUnreadable) {
     return (
@@ -950,6 +954,7 @@ function App({ repository = defaultRepository }: AppProps) {
                         <EntryPhoto
                           repository={repository}
                           stableId={entry.stableId}
+                          hasPhoto={Boolean(entry.photo)}
                           className="happiness-photo"
                         />
                         {entry.title && <h3>{entry.title}</h3>}
@@ -986,7 +991,6 @@ function App({ repository = defaultRepository }: AppProps) {
                   id="happiness-photo"
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
-                  capture="environment"
                   onChange={(event) => choosePhoto(event.target.files?.[0])}
                 />
                 {photoPreviewUrl && (
@@ -1065,6 +1069,7 @@ function App({ repository = defaultRepository }: AppProps) {
                               <EntryPhoto
                                 repository={repository}
                                 stableId={entry.stableId}
+                                hasPhoto={Boolean(entry.photo)}
                                 className="journal-entry-photo"
                               />
                             </span>
@@ -1103,7 +1108,6 @@ function App({ repository = defaultRepository }: AppProps) {
                       id="edit-photo"
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
-                      capture="environment"
                       onChange={(event) => choosePhoto(event.target.files?.[0])}
                     />
                     {photoPreviewUrl && (
@@ -1138,6 +1142,7 @@ function App({ repository = defaultRepository }: AppProps) {
                     <EntryPhoto
                       repository={repository}
                       stableId={selectedEntry.stableId}
+                      hasPhoto={Boolean(selectedEntry.photo)}
                       className="journal-detail-photo"
                     />
                     <p className="journal-detail-text">{selectedEntry.text}</p>

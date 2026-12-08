@@ -44,6 +44,28 @@ describe('repository des petits bonheurs', () => {
     expect(today).toEqual([created])
   })
 
+  it('génère une identité sans crypto.randomUUID sur les anciens navigateurs', async () => {
+    const originalRandomUUID = crypto.randomUUID
+    Object.defineProperty(crypto, 'randomUUID', {
+      configurable: true,
+      value: undefined,
+    })
+
+    try {
+      const repository = createLittleHappinessRepository({ databaseName })
+      const created = await repository.create({ text: 'Compatible avec Chrome mobile' })
+
+      expect(created.stableId).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+      )
+    } finally {
+      Object.defineProperty(crypto, 'randomUUID', {
+        configurable: true,
+        value: originalRandomUUID,
+      })
+    }
+  })
+
   it('refuse un texte vide sans écrire de petit bonheur', async () => {
     const repository = createLittleHappinessRepository({ databaseName })
 

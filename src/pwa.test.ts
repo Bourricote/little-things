@@ -11,6 +11,8 @@ describe('PWA assets', () => {
     expect(manifest.name).toBe('Little things')
     expect(manifest.start_url).toBe('/')
     expect(manifest.display).toBe('standalone')
+    expect(manifest.background_color).toBe('#fbf4ef')
+    expect(manifest.theme_color).toBe('#914c3d')
     expect(manifest.icons).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ src: '/icon-192.png', sizes: '192x192' }),

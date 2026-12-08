@@ -1,4 +1,18 @@
 :root {
+  --color-background: #fbf4ef;
+  --color-text: #25251f;
+  --color-muted: #756a64;
+  --color-surface: #fff;
+  --color-border: #eadbd2;
+  --color-border-soft: #eee3dc;
+  --color-border-strong: #d9c8bf;
+  --color-navigation-border: #e5d6cd;
+  --color-primary: #914c3d;
+  --color-accent: #d6a15d;
+  --color-accent-soft: #f6e5d5;
+  --color-soft-surface: #f8efea;
+  --color-disabled-surface: #f3e7e0;
+
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
