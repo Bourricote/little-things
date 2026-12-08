@@ -1,0 +1,55 @@
+import 'fake-indexeddb/auto'
+import { beforeEach, describe, expect, it } from 'vitest'
+import {
+  createLittleHappinessRepository,
+  LittleHappinessValidationError,
+} from './littleHappinessRepository'
+
+describe('repository des petits bonheurs', () => {
+  let databaseName: string
+
+  beforeEach(() => {
+    databaseName = `little-things-repository-test-${crypto.randomUUID()}`
+  })
+
+  it('conserve un petit bonheur relisible avec son identité et ses dates', async () => {
+    const now = new Date('2026-12-08T12:00:00.000Z')
+    const firstRepository = createLittleHappinessRepository({
+      databaseName,
+      now: () => now,
+    })
+    const created = await firstRepository.create({
+      text: '  Une promenade au soleil  ',
+      title: '  Le parc  ',
+    })
+
+    const secondRepository = createLittleHappinessRepository({
+      databaseName,
+      now: () => now,
+    })
+    const today = await secondRepository.listByLocalDate('2026-12-08')
+
+    expect(created).toMatchObject({
+      text: 'Une promenade au soleil',
+      title: 'Le parc',
+      localDate: '2026-12-08',
+      occurredAtUtc: '2026-12-08T12:00:00.000Z',
+      createdAtUtc: '2026-12-08T12:00:00.000Z',
+      updatedAtUtc: '2026-12-08T12:00:00.000Z',
+      schemaVersion: 1,
+    })
+    expect(created.stableId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+    )
+    expect(today).toEqual([created])
+  })
+
+  it('refuse un texte vide sans écrire de petit bonheur', async () => {
+    const repository = createLittleHappinessRepository({ databaseName })
+
+    await expect(repository.create({ text: '   ' })).rejects.toBeInstanceOf(
+      LittleHappinessValidationError
+    )
+    await expect(repository.listByLocalDate('2026-12-08')).resolves.toEqual([])
+  })
+})

@@ -6,6 +6,6 @@
 
 **Status:** ready-for-agent
 
-- [ ] L'utilisateur peut créer un petit bonheur avec un texte obligatoire, un titre facultatif et la date locale préremplie.
-- [ ] Les données sont validées et conservées localement avec un identifiant stable et les dates requises par le modèle.
-- [ ] Aujourd'hui affiche les petits bonheurs du jour et propose un état vide avec une action pour en ajouter un.
+- [x] L'utilisateur peut créer un petit bonheur avec un texte obligatoire, un titre facultatif et la date locale préremplie.
+- [x] Les données sont validées et conservées localement avec un identifiant stable et les dates requises par le modèle.
+- [x] Aujourd'hui affiche les petits bonheurs du jour et propose un état vide avec une action pour en ajouter un.

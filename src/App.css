@@ -125,7 +125,9 @@
 }
 
 .search-panel,
-.settings-list {
+.settings-list,
+.today-list,
+.happiness-form {
   display: grid;
   gap: 12px;
   border: 1px solid #e7e4da;
@@ -144,6 +146,104 @@
   font: inherit;
 }
 
+.today-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.today-list-header h2,
+.happiness-form h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.today-list ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.happiness-card {
+  border-radius: 14px;
+  background: #faf9f5;
+  padding: 16px;
+}
+
+.happiness-card h3,
+.happiness-card p {
+  margin: 0;
+}
+
+.happiness-card h3 {
+  margin-bottom: 6px;
+  font-size: 16px;
+}
+
+.happiness-card p {
+  white-space: pre-wrap;
+}
+
+.happiness-form label {
+  font-weight: 650;
+}
+
+.happiness-form input,
+.happiness-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #d9d6cb;
+  border-radius: 12px;
+  padding: 12px 14px;
+  color: #25251f;
+  background: #fff;
+  font: inherit;
+}
+
+.happiness-form input {
+  min-height: 48px;
+}
+
+.happiness-form input[readonly] {
+  background: #f3f1ea;
+}
+
+.happiness-form textarea {
+  min-height: 120px;
+  resize: vertical;
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.secondary-button {
+  min-height: 48px;
+  border: 1px solid #e1ded3;
+  border-radius: 14px;
+  padding: 0 18px;
+  background: #fff;
+  color: #25251f;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.primary-button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.form-error {
+  margin: 0;
+  color: #a23832;
+}
+
 .muted {
   color: #77776d;
 }
@@ -156,4 +256,15 @@
   color: #25251f;
   font: inherit;
   cursor: pointer;
+}
+
+@media (max-width: 480px) {
+  .today-list-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .today-list-header .primary-button {
+    align-self: flex-start;
+  }
 }
