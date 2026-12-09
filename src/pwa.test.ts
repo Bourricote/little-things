@@ -16,9 +16,9 @@ describe('PWA assets', () => {
     expect(manifest.theme_color).toBe('#5d4b82')
     expect(manifest.icons).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ src: './icon-192.png', sizes: '192x192' }),
-        expect.objectContaining({ src: './icon-512.png', sizes: '512x512' }),
-        expect.objectContaining({ src: './icon.svg', sizes: 'any' }),
+        expect.objectContaining({ src: './icon-192.png?v=2', sizes: '192x192' }),
+        expect.objectContaining({ src: './icon-512.png?v=2', sizes: '512x512' }),
+        expect.objectContaining({ src: './icon.svg?v=2', sizes: 'any' }),
       ])
     )
   })

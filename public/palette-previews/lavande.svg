@@ -41,14 +41,18 @@
     <circle cx="61" cy="653" r="14" fill="#F0EAF7"/><path d="M61 645v16m-8-8h16" stroke="#5D4B82" stroke-width="1.8" stroke-linecap="round"/>
     <text x="88" y="648" fill="#282335" font-size="14" font-weight="650">Un message qui fait plaisir</text>
     <text x="88" y="670" fill="#716B79" font-size="12">Quelques mots d’une amie chère</text>
-    <rect x="18" y="816" width="394" height="92" fill="#FFFDFF"/>
-    <line x1="18" y1="816" x2="412" y2="816" stroke="#E5DEEC"/>
+    <rect x="18" y="800" width="394" height="72" fill="#F0EAF7"/>
+    <line x1="18" y1="800" x2="412" y2="800" stroke="#E5DEEC"/>
     <g text-anchor="middle" font-size="10" font-weight="600">
-      <circle cx="66" cy="841" r="8" fill="#5D4B82"/><text x="66" y="872" fill="#5D4B82">Aujourd’hui</text>
-      <rect x="156" y="834" width="16" height="14" rx="3" fill="none" stroke="#948B9B" stroke-width="1.5"/><text x="164" y="872" fill="#716B79">Journal</text>
-      <circle cx="263" cy="841" r="7" fill="none" stroke="#948B9B" stroke-width="1.5"/><text x="263" y="872" fill="#716B79">Recherche</text>
-      <path d="M352 846l8-10 8 10v9h-16z" fill="none" stroke="#948B9B" stroke-width="1.5"/><text x="360" y="872" fill="#716B79">Réglages</text>
+      <circle cx="66" cy="820" r="8" fill="#5D4B82"/><text x="66" y="851" fill="#5D4B82">Aujourd’hui</text>
+      <rect x="156" y="813" width="16" height="14" rx="3" fill="none" stroke="#948B9B" stroke-width="1.5"/><text x="164" y="851" fill="#716B79">Journal</text>
+      <circle cx="263" cy="820" r="7" fill="none" stroke="#948B9B" stroke-width="1.5"/><text x="263" y="851" fill="#716B79">Recherche</text>
+      <path d="M352 825l8-10 8 10v9h-16z" fill="none" stroke="#948B9B" stroke-width="1.5"/><text x="360" y="851" fill="#716B79">Réglages</text>
     </g>
+    <rect x="18" y="872" width="394" height="36" fill="#5D4B82"/>
+    <path d="M109 890l10-7v14z" fill="#FFFFFF"/>
+    <circle cx="215" cy="890" r="6" fill="#FFFFFF"/>
+    <rect x="310" y="884" width="12" height="12" rx="1" fill="#FFFFFF"/>
   </g>
   <rect x="18" y="58" width="394" height="850" rx="38" fill="none" stroke="#E5DEEC"/>
 </svg>
