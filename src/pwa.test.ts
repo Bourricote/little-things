@@ -12,8 +12,8 @@ describe('PWA assets', () => {
     expect(manifest.start_url).toBe('./')
     expect(manifest.scope).toBe('./')
     expect(manifest.display).toBe('standalone')
-    expect(manifest.background_color).toBe('#fbf4ef')
-    expect(manifest.theme_color).toBe('#914c3d')
+    expect(manifest.background_color).toBe('#efebf4')
+    expect(manifest.theme_color).toBe('#5d4b82')
     expect(manifest.icons).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ src: './icon-192.png', sizes: '192x192' }),
