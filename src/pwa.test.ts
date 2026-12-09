@@ -29,11 +29,13 @@ describe('PWA assets', () => {
       'utf8'
     )
 
+    expect(serviceWorker).toContain("const CACHE_NAME = 'little-things-shell-v4'")
     expect(serviceWorker).toContain('const APP_URL = self.registration.scope')
     expect(serviceWorker).toContain("new URL('manifest.webmanifest', APP_URL).href")
     expect(serviceWorker).toContain('await fetch(APP_URL)')
     expect(serviceWorker).toContain("indexHtml.matchAll")
     expect(serviceWorker).toContain("cache.addAll(assetUrls)")
-    expect(serviceWorker).not.toContain("cache.put(event.request")
+    expect(serviceWorker).toContain("fetch(event.request).then(async")
+    expect(serviceWorker).toContain("cache.put(event.request")
   })
 })

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'little-things-shell-v3'
+const CACHE_NAME = 'little-things-shell-v4'
 const APP_URL = self.registration.scope
 const SHELL_URLS = [
   APP_URL,
@@ -43,17 +43,20 @@ self.addEventListener('fetch', (event) => {
   if (requestUrl.origin !== self.location.origin) return
 
   event.respondWith(
-    caches.match(event.request).then((cached) => {
+    fetch(event.request).then(async (response) => {
+      if (response.ok) {
+        const cache = await caches.open(CACHE_NAME)
+        await cache.put(event.request, response.clone())
+      }
+      return response
+    }).catch(async () => {
+      const cached = await caches.match(event.request)
       if (cached) return cached
 
-      return fetch(event.request).then((response) => {
-        return response
-      }).catch(() => {
-        if (event.request.mode === 'navigate') {
-          return caches.match(APP_URL)
-        }
-        return Response.error()
-      })
+      if (event.request.mode === 'navigate') {
+        return caches.match(APP_URL)
+      }
+      return Response.error()
     })
   )
 })
